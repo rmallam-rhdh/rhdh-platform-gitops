@@ -450,14 +450,178 @@ spec:
 
 ---
 
-## 4. Fallback Pattern: What If Corporate AD/LDAP Cannot Create Nested Umbrella Groups?
+## 4. Enterprise Solution When Active Directory / LDAP Does NOT Support Nested Groups
 
-If your Active Directory / IAM team only issues flat groups (`team-payments-ro` and `team-payments-rw`) and cannot create a parent `team-payments` group in LDAP:
+In many enterprise environments, IAM / Active Directory governance **prohibits nested AD groups** (every AD group must contain only flat user memberships).
 
-1. **Option A — Declare Lightweight Umbrella `Group` Entities in GitOps YAML:**
-   Keep LDAP flat (`team-payments-ro`, `team-payments-rw` synced via `ldapOrg`) and commit a small `groups-umbrella.yaml` Catalog file in your platform GitOps repo declaring `kind: Group` (`name: team-payments`, `spec.children: [team-payments-ro, team-payments-rw]`). RHDH merges the Catalog relations seamlessly with your LDAP child groups, preserving the exact 2-role architecture above!
-2. **Option B — Custom Metadata Annotation (`HAS_ANNOTATION`):**
-   Stamp `platform.acme.io/team: payments` on entities and create per-team roles using `rule: HAS_ANNOTATION` (`annotation: platform.acme.io/team`, `value: payments`). Option A is strongly preferred over Option B because Option A keeps RHDH down to just 2 global roles.
+Without a parent-child link between `rhdh-payments-ro` / `rhdh-payments-rw` and an umbrella team group (`rhdh-payments` / `team-payments`), a single-value `spec.owner` on a `Component` cannot match both the `-ro` and `-rw` flat AD groups directly.
+
+Below are the **two production-grade solutions** for 100% flat Active Directory environments. **Solution 1 (GitOps Catalog Umbrella `Group` Entities)** is strongly recommended because it requires **zero nested AD groups**, keeps RHDH down to **only 2 global RBAC roles (`team-viewer` and `team-editor`)**, and automatically renders the parent/child hierarchy in the RHDH UI.
+
+---
+
+### Solution 1 (Recommended): Declare Umbrella Parent `Group` Entities in GitOps Catalog YAML (100% Flat AD + 2 Global Roles)
+
+#### Why This Works in RHDH 1.10 (`BuiltinKindsEntityProcessor`)
+In RHDH 1.10 (`@backstage/plugin-catalog-backend`), `BuiltinKindsEntityProcessor.postProcessEntity()` processes every `kind: Group` entity regardless of whether it came from LDAP or a GitOps YAML file:
+- When a `Group` entity in YAML declares `spec.children: [rhdh-payments-ro, rhdh-payments-rw]`, Backstage emits bidirectional catalog relations into PostgreSQL (`relations` table):
+  - `group:default/rhdh-payments` → `parentOf` → `group:default/rhdh-payments-ro` & `group:default/rhdh-payments-rw`
+  - `group:default/rhdh-payments-ro` & `group:default/rhdh-payments-rw` → `childOf` → `group:default/rhdh-payments`
+- **Cross-Source Relation Stitching:** Even though `rhdh-payments-ro` and `rhdh-payments-rw` are synced from **flat Active Directory** (`ldapOrg`) with `children: []` and no `parent`, Backstage's catalog stitcher merges incoming `childOf` / `parentOf` edges across all providers!
+- When a developer logs in:
+  1. LDAP says `user:default/bob` is a direct member of flat AD group `group:default/rhdh-payments-ro`.
+  2. The GitOps Umbrella Group YAML says `group:default/rhdh-payments` is `parentOf` `group:default/rhdh-payments-ro`.
+  3. With `includeTransitiveGroupOwnership: true`, RHDH's `TransitiveGroupOwnershipResolver` walks the `childOf` relation in PostgreSQL and automatically adds **`group:default/rhdh-payments`** to Bob's `$ownerRefs` JWT claims!
+  4. When you click on `rhdh-payments` in the RHDH UI, **it displays `rhdh-payments-ro` and `rhdh-payments-rw` as Child Groups in the org tree**!
+
+#### Architecture Comparison: Nested AD vs. 100% Flat AD + GitOps Umbrella Group
+
+| Layer | Where It Lives | What Is Created |
+| :--- | :--- | :--- |
+| **1. Active Directory (100% Flat — Zero Nesting)** | Active Directory / SailPoint | • **`RHDH-users`** (Flat portal login group — users added directly)<br>• **`rhdh-payments-ro`** (Flat read-only group — users added directly)<br>• **`rhdh-payments-rw`** (Flat read-write group — users added directly)<br>*(No parent umbrella group needed in Active Directory!)* |
+| **2. Umbrella Team `Group` YAML (`catalog-umbrella-groups.yaml`)** | Platform GitOps Repo (or RHDH ConfigMap) | A single YAML file declaring `kind: Group` (`name: rhdh-payments`, `spec.children: [rhdh-payments-ro, rhdh-payments-rw]`). |
+| **3. RHDH RBAC (`rbac-policies.csv` & `rbac-conditional-policies.yaml`)** | Platform GitOps Repo | **Unchanged!** Uses the exact same 2 global roles (`team-viewer` and `team-editor`) and `IS_ENTITY_OWNER` (`$ownerRefs`). |
+| **4. Microservice `catalog-info.yaml`** | App Team Repo | **Unchanged!** Sets `spec.owner: group:default/rhdh-payments`. |
+
+#### Step-by-Step Implementation for Solution 1
+
+##### Step 1: Create `catalog-umbrella-groups.yaml` in Your Platform GitOps Repository
+Create a single multi-document YAML file (for example `golden-path/catalog/umbrella-groups.yaml` in your GitOps repo, or mounted via a ConfigMap) that defines one `kind: Group` per application team and lists its two flat AD groups under `spec.children`:
+
+```yaml
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: rhdh-payments
+  namespace: default
+  title: Payments Team
+  description: Payments Umbrella Ownership Group (links flat AD -ro and -rw groups)
+spec:
+  type: team
+  profile:
+    displayName: Payments Team
+  # Links the 2 flat Active Directory groups synced by ldapOrg:
+  children:
+    - group:default/rhdh-payments-ro
+    - group:default/rhdh-payments-rw
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: rhdh-retail
+  namespace: default
+  title: Retail Team
+  description: Retail Umbrella Ownership Group (links flat AD -ro and -rw groups)
+spec:
+  type: team
+  profile:
+    displayName: Retail Team
+  children:
+    - group:default/rhdh-retail-ro
+    - group:default/rhdh-retail-rw
+```
+*(Important: Make sure `rhdh-payments` does **not** also exist as a group in Active Directory, or exclude umbrella names in your LDAP `groups.options.filter` so the GitOps YAML is the single source of truth for the parent group).*
+
+##### Step 2: Register `umbrella-groups.yaml` in `app-config.yaml` (`catalog.locations`)
+```yaml
+# Top-level (root) of app-config.yaml — MUST be true so child AD groups inherit the YAML parent group!
+includeTransitiveGroupOwnership: true
+
+catalog:
+  rules:
+    - allow: [Component, System, API, Group, User, Resource, Location, Template, Domain]
+  locations:
+    # Ingest the Umbrella Team Groups from GitOps URL (or local mounted ConfigMap file):
+    - type: url
+      target: https://bitbucket.example.com/projects/PLAT/repos/rhdh-gitops/raw/catalog/umbrella-groups.yaml?at=refs%2Fheads%2Fmain
+      rules:
+        - allow: [Group]
+```
+
+##### Step 3: Map the Flat AD Groups in `rbac-policies.csv` (`permission.teamGroups`)
+Your `rbac-policies.csv` and `rbac-conditional-policies.yaml` stay **100% identical** to Section 3:
+```csv
+# Map flat AD Read-Only groups to global team-viewer role:
+g, group:default/rhdh-payments-ro, role:default/team-viewer
+g, group:default/rhdh-retail-ro, role:default/team-viewer
+
+# Map flat AD Read-Write groups to global team-editor role:
+g, group:default/rhdh-payments-rw, role:default/team-editor
+g, group:default/rhdh-retail-rw, role:default/team-editor
+```
+
+##### Step 4: Set `spec.owner` on Team Components to the Umbrella Group
+```yaml
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: payments-checkout-service
+spec:
+  type: service
+  lifecycle: production
+  owner: group:default/rhdh-payments
+```
+
+---
+
+### Solution 2 (Alternative — Zero Umbrella Groups): Per-Team Roles Matching Both Flat AD Groups in `IS_ENTITY_OWNER`
+
+What if the customer does **not** want to create Umbrella `Group` YAML entities in GitOps at all, and only wants the 2 flat AD groups (`rhdh-payments-ro` and `rhdh-payments-rw`) to exist in the catalog?
+
+Why can't you just keep 2 global roles with `IS_ENTITY_OWNER` (`$ownerRefs`) if there is no umbrella group?
+- Because in Backstage's Component schema, `spec.owner` is a **single string** (e.g. `spec.owner: group:default/rhdh-payments-rw`).
+- If `spec.owner` is set to `group:default/rhdh-payments-rw` and there is no parent umbrella group, then a user in `rhdh-payments-rw` has `$ownerRefs: [user:default/alice, group:default/rhdh-payments-rw]` (which matches!), **but** a Read-Only user in `rhdh-payments-ro` only has `$ownerRefs: [user:default/bob, group:default/rhdh-payments-ro]` (which does **not** match `group:default/rhdh-payments-rw`!).
+
+To solve that **without** an umbrella group, you set `spec.owner: group:default/rhdh-payments-rw` on the team's components, and in `rbac-conditional-policies.yaml` you pass explicit `claims: ["group:default/rhdh-payments-rw", "group:default/rhdh-payments-ro"]` to a team role:
+
+```yaml
+# rbac-conditional-policies.yaml (Solution 2: Per-Team Viewer/Editor Roles with Zero Umbrella Groups)
+---
+result: CONDITIONAL
+roleEntityRef: role:default/payments-viewer
+pluginId: catalog
+resourceType: catalog-entity
+permissionMapping:
+  - read
+conditions:
+  anyOf:
+    - resourceType: catalog-entity
+      rule: IS_ENTITY_OWNER
+      params:
+        # Matches components whether spec.owner is set to rhdh-payments-rw OR rhdh-payments-ro!
+        claims:
+          - group:default/rhdh-payments-rw
+          - group:default/rhdh-payments-ro
+    - resourceType: catalog-entity
+      rule: IS_ENTITY_KIND
+      params:
+        kinds: [Template, User, Group]
+---
+result: CONDITIONAL
+roleEntityRef: role:default/payments-editor
+pluginId: catalog
+resourceType: catalog-entity
+permissionMapping:
+  - read
+  - update
+  - delete
+conditions:
+  anyOf:
+    - resourceType: catalog-entity
+      rule: IS_ENTITY_OWNER
+      params:
+        claims:
+          - group:default/rhdh-payments-rw
+          - group:default/rhdh-payments-ro
+```
+
+#### Why Solution 1 Is Better Than Solution 2
+| Feature | Solution 1: Flat AD + GitOps Umbrella `Group` YAML | Solution 2: Flat AD + Per-Team Conditional Roles |
+| :--- | :--- | :--- |
+| **Nested AD Groups Required?** | **None (100% Flat AD)** | **None (100% Flat AD)** |
+| **Number of RBAC Roles to Maintain** | **2 global roles forever (`team-viewer`, `team-editor`)** | `2 × N` roles (2 new roles + 3 conditional blocks per team) |
+| **Parent → Child Org Tree in RHDH UI?** | **Yes** (Clicking `rhdh-payments` shows `-ro` and `-rw` as child groups) | **No** (`-ro` and `-rw` appear as unrelated flat groups) |
+| **Clean `spec.owner` on Components?** | **Yes** (`spec.owner: group:default/rhdh-payments`) | Must pick `-rw` (`spec.owner: group:default/rhdh-payments-rw`) |
 
 ---
 
