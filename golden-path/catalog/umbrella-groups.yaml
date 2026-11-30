@@ -1,0 +1,41 @@
+# Local RHDH Umbrella Team Groups (100% Flat Active Directory Architecture)
+#
+# Why this file exists:
+# Corporate Active Directory does not allow nested AD groups (every AD group contains
+# only flat user memberships: e.g. rhdh-payments-ro and rhdh-payments-rw).
+# By declaring each team's parent umbrella Group entity here with `spec.children`
+# pointing to the two flat LDAP-synced groups, RHDH's BuiltinKindsEntityProcessor
+# emits bidirectional `parentOf` / `childOf` relations in the Catalog database.
+# With `includeTransitiveGroupOwnership: true` in app-config.yaml, members of either
+# flat AD group (-ro or -rw) automatically inherit `group:default/<team>` in their
+# JWT `$ownerRefs`, allowing all teams to share just 2 global RBAC roles
+# (`role:default/team-viewer` and `role:default/team-editor`).
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: rhdh-payments
+  namespace: default
+  title: Payments Team
+  description: Payments Umbrella Ownership Group (links flat AD rhdh-payments-ro and rhdh-payments-rw)
+spec:
+  type: team
+  profile:
+    displayName: Payments Team
+  children:
+    - group:default/rhdh-payments-ro
+    - group:default/rhdh-payments-rw
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: rhdh-retail
+  namespace: default
+  title: Retail Team
+  description: Retail Umbrella Ownership Group (links flat AD rhdh-retail-ro and rhdh-retail-rw)
+spec:
+  type: team
+  profile:
+    displayName: Retail Team
+  children:
+    - group:default/rhdh-retail-ro
+    - group:default/rhdh-retail-rw
