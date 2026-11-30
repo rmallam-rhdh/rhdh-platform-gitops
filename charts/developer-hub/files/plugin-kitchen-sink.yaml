@@ -1,35 +1,8 @@
 # Core platform identity and system entities for RHDH.
 # Application Components are registered via the Enterprise Golden Path templates.
----
-apiVersion: backstage.io/v1alpha1
-kind: Group
-metadata:
-  name: team-payments
-  namespace: default
-  title: Payments Team
-  description: "Payments Team Umbrella Ownership Group (Local RHDH Group linking flat LDAP groups team-payments-ro and team-payments-rw)"
-spec:
-  type: team
-  profile:
-    displayName: Payments Team
-  children:
-    - group:default/team-payments-ro
-    - group:default/team-payments-rw
----
-apiVersion: backstage.io/v1alpha1
-kind: Group
-metadata:
-  name: team-retail
-  namespace: default
-  title: Retail Team
-  description: "Retail Team Umbrella Ownership Group (Local RHDH Group linking flat LDAP groups team-retail-ro and team-retail-rw)"
-spec:
-  type: team
-  profile:
-    displayName: Retail Team
-  children:
-    - group:default/team-retail-ro
-    - group:default/team-retail-rw
+# Parent Umbrella Group entities (team-payments, team-retail) are fetched directly
+# from Git via `type: url` (`golden-path/catalog/umbrella-groups.yaml`) so new teams
+# update in RHDH automatically without ConfigMap edits or pod restarts.
 ---
 apiVersion: backstage.io/v1alpha1
 kind: User

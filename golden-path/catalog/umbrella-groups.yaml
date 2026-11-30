@@ -1,26 +1,60 @@
-# Local RHDH Umbrella Team Groups (100% Flat Active Directory Architecture)
+# Git-Defined Umbrella Team Groups (100% Flat Active Directory Architecture)
 #
 # Why this file exists:
 # Corporate Active Directory does not allow nested AD groups (every AD group contains
-# only flat user memberships: e.g. rhdh-payments-ro and rhdh-payments-rw).
-# By declaring each team's parent umbrella Group entity here with `spec.children`
+# only flat user memberships: e.g. team-payments-ro / team-payments-rw or rhdh-payments-ro / rhdh-payments-rw).
+# By declaring each team's parent umbrella Group entity here in Git with `spec.children`
 # pointing to the two flat LDAP-synced groups, RHDH's BuiltinKindsEntityProcessor
 # emits bidirectional `parentOf` / `childOf` relations in the Catalog database.
 # With `includeTransitiveGroupOwnership: true` in app-config.yaml, members of either
 # flat AD group (-ro or -rw) automatically inherit `group:default/<team>` in their
 # JWT `$ownerRefs`, allowing all teams to share just 2 global RBAC roles
 # (`role:default/team-viewer` and `role:default/team-editor`).
+#
+# Fetched directly from Git via `type: url` in `catalog.locations` — adding a new
+# team here updates in RHDH automatically with ZERO pod restarts!
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: team-payments
+  namespace: default
+  title: Payments Team
+  description: "Payments Team Umbrella Ownership Group (Git-defined Group linking flat LDAP groups team-payments-ro and team-payments-rw)"
+spec:
+  type: team
+  profile:
+    displayName: Payments Team
+  children:
+    - group:default/team-payments-ro
+    - group:default/team-payments-rw
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: team-retail
+  namespace: default
+  title: Retail Team
+  description: "Retail Team Umbrella Ownership Group (Git-defined Group linking flat LDAP groups team-retail-ro and team-retail-rw)"
+spec:
+  type: team
+  profile:
+    displayName: Retail Team
+  children:
+    - group:default/team-retail-ro
+    - group:default/team-retail-rw
+---
 apiVersion: backstage.io/v1alpha1
 kind: Group
 metadata:
   name: rhdh-payments
   namespace: default
-  title: Payments Team
-  description: Payments Umbrella Ownership Group (links flat AD rhdh-payments-ro and rhdh-payments-rw)
+  title: Payments Team (Enterprise Naming)
+  description: "Payments Umbrella Ownership Group (links flat AD rhdh-payments-ro and rhdh-payments-rw)"
 spec:
   type: team
   profile:
-    displayName: Payments Team
+    displayName: Payments Team (Enterprise Naming)
   children:
     - group:default/rhdh-payments-ro
     - group:default/rhdh-payments-rw
@@ -30,12 +64,12 @@ kind: Group
 metadata:
   name: rhdh-retail
   namespace: default
-  title: Retail Team
-  description: Retail Umbrella Ownership Group (links flat AD rhdh-retail-ro and rhdh-retail-rw)
+  title: Retail Team (Enterprise Naming)
+  description: "Retail Umbrella Ownership Group (links flat AD rhdh-retail-ro and rhdh-retail-rw)"
 spec:
   type: team
   profile:
-    displayName: Retail Team
+    displayName: Retail Team (Enterprise Naming)
   children:
     - group:default/rhdh-retail-ro
     - group:default/rhdh-retail-rw
