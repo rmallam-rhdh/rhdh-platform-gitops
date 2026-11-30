@@ -1,0 +1,32 @@
+# Payments Team Umbrella Ownership Group (100% Flat AD/LDAP Architecture)
+# Links flat LDAP/AD Read-Only (-ro) and Read-Write (-rw) groups to a single team owner.
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: team-payments
+  namespace: default
+  title: Payments Team
+  description: "Payments Team Umbrella Ownership Group (Git-defined Group linking flat LDAP groups team-payments-ro and team-payments-rw)"
+spec:
+  type: team
+  profile:
+    displayName: Payments Team
+  children:
+    - group:default/team-payments-ro
+    - group:default/team-payments-rw
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: rhdh-payments
+  namespace: default
+  title: Payments Team (Enterprise Naming)
+  description: "Payments Umbrella Ownership Group (links flat AD rhdh-payments-ro and rhdh-payments-rw)"
+spec:
+  type: team
+  profile:
+    displayName: Payments Team (Enterprise Naming)
+  children:
+    - group:default/rhdh-payments-ro
+    - group:default/rhdh-payments-rw

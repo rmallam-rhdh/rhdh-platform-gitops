@@ -34,8 +34,8 @@ Everything else (`includeTransitiveGroupOwnership: true`, `rbac-policies.csv`, `
     <tr>
       <td><strong>2. Parent Umbrella Group Definition (<code>rhdh-&lt;team&gt;</code>)</strong></td>
       <td>Synced from AD <code>member:</code> attributes via <code>ldapOrg</code></td>
-      <td>Defined in a <strong>Local RHDH Catalog YAML file</strong> (<code>umbrella-groups.yaml</code>) with <code>spec.children: [rhdh-payments-ro, rhdh-payments-rw]</code></td>
-      <td>Create <code>umbrella-groups.yaml</code> (via ConfigMap or GitOps repo URL) and register it under <code>catalog.locations</code> in <code>app-config.yaml</code>.</td>
+      <td>Defined in Git via a master index file (<code>umbrella-groups.yaml</code> with <code>kind: Location</code>) pointing to per-team files under <code>./teams/&lt;team&gt;.yaml</code></td>
+      <td>Add 1 Git URL entry under <code>catalog.locations</code> in <code>app-config.yaml</code> (with <code>allow: [Location, Group]</code>) and set <code>catalog.processingInterval: { seconds: 30 }</code>.</td>
     </tr>
     <tr>
       <td><strong>3. LDAP Group Sync Filter (<code>app-config.yaml</code>)</strong></td>
@@ -63,6 +63,32 @@ Everything else (`includeTransitiveGroupOwnership: true`, `rbac-policies.csv`, `
     </tr>
   </tbody>
 </table>
+
+### Exact Config Diff: The Only 2 Sections in `app-config.yaml` That Change From the Previous Cluster Setup
+
+```yaml
+catalog:
+  # CHANGE 1: Set Git URL polling interval to 30 seconds (default is 100-150s)
+  processingInterval: { seconds: 30 }
+
+  providers:
+    ldapOrg:
+      default:
+        groups:
+          - dn: "OU=Groups,DC=corp,DC=example,DC=com"
+            options:
+              # CHANGE 2A: Sync ONLY flat -ro and -rw AD groups (prevents loading all AD groups & avoids parent name collisions)
+              filter: "(&(objectClass=group)(|(cn=rhdh-*-ro)(cn=rhdh-*-rw)(cn=rhdh-platform-admins)))"
+              paged: true
+              attributes: [distinguishedName, objectGUID, cn, description, member, memberOf]
+
+  locations:
+    # CHANGE 2B: Add ONE Git URL pointing to umbrella-groups.yaml (which targets ./teams/*.yaml)
+    - type: url
+      target: https://github.com/rmallam-rhdh/rhdh-platform-gitops/blob/main/golden-path/catalog/umbrella-groups.yaml
+      rules:
+        - allow: [Location, Group]
+```
 
 ---
 
@@ -229,12 +255,34 @@ catalog:
 
 ---
 
-### Step 2: Create the Local RHDH Umbrella Groups File (`umbrella-groups.yaml`)
+### Step 2: Create the Git-Defined Umbrella Groups Index (`umbrella-groups.yaml`) and `./teams/` Folder
 
-You can host `umbrella-groups.yaml` either in your **Platform GitOps repository** (ingested via `type: url` in `catalog.locations`, which refreshes automatically without pod restarts) or mounted via an OpenShift `ConfigMap` (`type: file`).
+Instead of cramming 50 teams into one giant file or editing `app-config.yaml` every time a team onboards, use a **single `kind: Location` index file** (`golden-path/catalog/umbrella-groups.yaml`) that points to modular per-team files inside `golden-path/catalog/teams/<team>.yaml`:
 
-Create `golden-path/catalog/umbrella-groups.yaml`:
+```text
+golden-path/catalog/
+├── umbrella-groups.yaml          <── Registered ONCE in app-config.yaml (kind: Location index)
+└── teams/
+    ├── payments.yaml             <── Payments team umbrella Group (spec.children: [-ro, -rw])
+    └── retail.yaml               <── Retail team umbrella Group (spec.children: [-ro, -rw])
+```
 
+#### 1. Master Index File (`golden-path/catalog/umbrella-groups.yaml`)
+```yaml
+apiVersion: backstage.io/v1alpha1
+kind: Location
+metadata:
+  name: rhdh-umbrella-groups-index
+  namespace: default
+  description: Master index of Git-defined Umbrella Team Groups (100% Flat AD/LDAP Architecture)
+spec:
+  targets:
+    - ./teams/payments.yaml
+    - ./teams/retail.yaml
+```
+
+#### 2. Per-Team Umbrella Group Files (`golden-path/catalog/teams/payments.yaml` & `retail.yaml`)
+`golden-path/catalog/teams/payments.yaml`:
 ```yaml
 apiVersion: backstage.io/v1alpha1
 kind: Group
@@ -251,7 +299,10 @@ spec:
   children:
     - group:default/rhdh-payments-ro
     - group:default/rhdh-payments-rw
----
+```
+
+`golden-path/catalog/teams/retail.yaml`:
+```yaml
 apiVersion: backstage.io/v1alpha1
 kind: Group
 metadata:
@@ -268,25 +319,25 @@ spec:
     - group:default/rhdh-retail-rw
 ```
 
-Register `umbrella-groups.yaml` under `catalog.locations` in `app-config.yaml` using `type: url` (pointing directly to your Git repository):
+#### 3. Register `umbrella-groups.yaml` in `app-config.yaml` with a 30-Second Refresh Interval
+In `app-config.yaml`, set `catalog.processingInterval: { seconds: 30 }` and register `umbrella-groups.yaml` with `allow: [Location, Group]`:
 
 ```yaml
 catalog:
-  # Optional: Customize how often RHDH polls Git URL locations (default is 100–150 seconds)
-  processingInterval: { seconds: 60 }
+  # Polls Git URL locations every 30 seconds (overrides the 100–150s default)
+  processingInterval: { seconds: 30 }
   locations:
-    # Git-Defined Umbrella Team Groups (links flat AD -ro and -rw groups to their parent team owner)
+    # Master Umbrella Team Groups Index (resolves ./teams/*.yaml relative to this Git URL)
     - type: url
       target: https://github.com/rmallam-rhdh/rhdh-platform-gitops/blob/main/golden-path/catalog/umbrella-groups.yaml
       rules:
-        - allow: [Group]
+        - allow: [Location, Group]
 ```
 *(In a Bitbucket Data Center environment, point `target:` to `https://bitbucket.example.com/projects/PLAT/repos/rhdh-gitops/raw/golden-path/catalog/umbrella-groups.yaml?at=refs%2Fheads%2Fmain`).*
 
-> **How Fast Does a New Group Added to `umbrella-groups.yaml` in Git Update in RHDH?**
-> - **Automatic Background Polling (`100 to 150 seconds` by default):** In RHDH 1.10 (`CatalogBuilder.getDefaultProcessingInterval()`), every `type: url` location in `catalog.locations` is automatically re-fetched from Git every **100–150 seconds (1.5 to 2.5 minutes)** with **zero pod restarts**.
-> - **Faster Polling (`catalog.processingInterval`):** Setting `catalog.processingInterval: { seconds: 60 }` under `catalog:` reduces the Git refresh window to **60–90 seconds**.
-> - **Instant Refresh (0 seconds):** Clicking the **Refresh** icon on the location or parent group in the RHDH UI (or calling `POST /api/catalog/refresh`) pulls the new group from Git immediately.
+> **How Fast Does a New Team File under `./teams/` Load into RHDH?**
+> - **Automatic 30-Second Git Refresh (`processingInterval: { seconds: 30 }`):** With `processingInterval: { seconds: 30 }`, RHDH re-reads `umbrella-groups.yaml` from Git every **~30 seconds**, discovers any new `./teams/<team>.yaml` file added to `spec.targets`, and ingests the new `Group` entity automatically with **zero `app-config.yaml` changes and zero pod restarts**.
+> - **Instant Refresh (0 seconds):** Clicking the **Refresh** icon on `rhdh-umbrella-groups-index` in the RHDH UI (or calling `POST /api/catalog/refresh`) pulls the new team from Git immediately.
 
 ---
 
@@ -455,12 +506,11 @@ When a new application team (for example, **Lending**) comes in, **zero Entra ID
 2. Add the Lending developers directly to **`RHDH-users`** (so Entra ID lets them log in) and directly to either **`rhdh-lending-ro`** or **`rhdh-lending-rw`**.
    *(Because both group names match `(|(cn=rhdh-*-ro)(cn=rhdh-*-rw))` in `ldapOrg`, RHDH automatically syncs them on the next LDAP cycle).*
 
-### Step 2: Platform Team Adds the Team to GitOps (`umbrella-groups.yaml` + `values.yaml`)
+### Step 2: Platform Team Adds the Team to GitOps (`teams/lending.yaml` + `umbrella-groups.yaml` + `values.yaml`)
 In a single GitOps Pull Request:
 
-1. **Append a 10-line block to `golden-path/catalog/umbrella-groups.yaml`**:
+1. **Create `golden-path/catalog/teams/lending.yaml`**:
    ```yaml
-   ---
    apiVersion: backstage.io/v1alpha1
    kind: Group
    metadata:
@@ -476,7 +526,15 @@ In a single GitOps Pull Request:
        - group:default/rhdh-lending-ro
        - group:default/rhdh-lending-rw
    ```
-2. **Add the two flat AD group names under `permission.teamGroups` in `charts/developer-hub/values.yaml`**:
+2. **Add `./teams/lending.yaml` to `spec.targets` in `golden-path/catalog/umbrella-groups.yaml`**:
+   ```yaml
+   spec:
+     targets:
+       - ./teams/payments.yaml
+       - ./teams/retail.yaml
+       - ./teams/lending.yaml   # <-- Added for Lending Team (picked up from Git in ~30 seconds!)
+   ```
+3. **Add the two flat AD group names under `permission.teamGroups` in `charts/developer-hub/values.yaml`**:
    ```yaml
    permission:
      teamGroups:
@@ -489,7 +547,7 @@ In a single GitOps Pull Request:
          - rhdh-retail-rw
          - rhdh-lending-rw   # <-- Added for Lending Read-Write
    ```
-   *(Once merged, Argo CD updates `ConfigMap/rbac-policies` and RHDH hot-reloads the new `g, group:default/rhdh-lending-*, ...` bindings in ~60 seconds with **zero pod restarts**).*
+   *(Once merged, RHDH pulls `umbrella-groups.yaml` → `./teams/lending.yaml` from Git within **30 seconds**, and Argo CD updates `ConfigMap/rbac-policies` which hot-reloads the new `g, group:default/rhdh-lending-*, ...` bindings with **zero pod restarts**).*
 
 ### Step 3: Lending Team Sets `spec.owner` on Their Services
 When Lending scaffolds or registers components in RHDH, they select or set:

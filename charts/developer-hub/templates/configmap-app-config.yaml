@@ -139,6 +139,9 @@ data:
           token: {{ .Values.integrations.bitbucketServer.token | quote }}
       {{- end }}
     catalog:
+      {{- if .Values.catalog.processingIntervalSeconds }}
+      processingInterval: { seconds: {{ .Values.catalog.processingIntervalSeconds }} }
+      {{- end }}
       rules:
         - allow: [Component, System, API, Group, User, Resource, Location, Template, Domain]
       providers:
