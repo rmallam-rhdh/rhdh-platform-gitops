@@ -99,8 +99,8 @@ catalog:
     # Syncs ONLY users who are direct members of the flat `rhdh-users` portal login group:
     userFilter: "(&(objectClass=inetOrgPerson)(memberOf=cn=rhdh-users,ou=groups,dc=acme,dc=demo))"
     groupsDn: ou=groups,dc=acme,dc=demo
-    # Syncs 2-level team RBAC groups while excluding the flat `rhdh-users` login gate group:
-    groupFilter: "(&(objectClass=groupOfNames)(!(cn=rhdh-users)))"
+    # Syncs ONLY flat team RBAC groups (-ro / -rw) and core platform groups while excluding the flat `rhdh-users` login gate group and any parent umbrella groups:
+    groupFilter: "(&(objectClass=groupOfNames)(|(cn=team-*-ro)(cn=team-*-rw)(cn=rhdh-*-ro)(cn=rhdh-*-rw)(cn=developers)(cn=platform-team)(cn=app-owners)))"
   keycloak:
     enabled: false
     baseUrl: https://keycloak.apps.example.com

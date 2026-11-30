@@ -76,7 +76,7 @@ catalog:
       allow: [Template]
     - type: file
       target: /opt/app-root/src/catalog-demo/catalog-info.yaml
-      allow: [Component, System, User]
+      allow: [Component, System, User, Group]
 
 permission:
   includeTransitiveGroupOwnership: true
