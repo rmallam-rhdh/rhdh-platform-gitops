@@ -268,18 +268,25 @@ spec:
     - group:default/rhdh-retail-rw
 ```
 
-Register `umbrella-groups.yaml` under `catalog.locations` in `app-config.yaml`:
+Register `umbrella-groups.yaml` under `catalog.locations` in `app-config.yaml` using `type: url` (pointing directly to your Git repository):
 
 ```yaml
 catalog:
+  # Optional: Customize how often RHDH polls Git URL locations (default is 100–150 seconds)
+  processingInterval: { seconds: 60 }
   locations:
-    # Local Umbrella Team Groups (links flat AD -ro and -rw groups to their parent team owner)
+    # Git-Defined Umbrella Team Groups (links flat AD -ro and -rw groups to their parent team owner)
     - type: url
-      target: https://bitbucket.example.com/projects/PLAT/repos/rhdh-gitops/raw/golden-path/catalog/umbrella-groups.yaml?at=refs%2Fheads%2Fmain
+      target: https://github.com/rmallam-rhdh/rhdh-platform-gitops/blob/main/golden-path/catalog/umbrella-groups.yaml
       rules:
         - allow: [Group]
 ```
-*(Or if mounted from a ConfigMap at `/opt/app-root/src/catalog/umbrella-groups.yaml`, use `type: file` and `target: /opt/app-root/src/catalog/umbrella-groups.yaml`).*
+*(In a Bitbucket Data Center environment, point `target:` to `https://bitbucket.example.com/projects/PLAT/repos/rhdh-gitops/raw/golden-path/catalog/umbrella-groups.yaml?at=refs%2Fheads%2Fmain`).*
+
+> **How Fast Does a New Group Added to `umbrella-groups.yaml` in Git Update in RHDH?**
+> - **Automatic Background Polling (`100 to 150 seconds` by default):** In RHDH 1.10 (`CatalogBuilder.getDefaultProcessingInterval()`), every `type: url` location in `catalog.locations` is automatically re-fetched from Git every **100–150 seconds (1.5 to 2.5 minutes)** with **zero pod restarts**.
+> - **Faster Polling (`catalog.processingInterval`):** Setting `catalog.processingInterval: { seconds: 60 }` under `catalog:` reduces the Git refresh window to **60–90 seconds**.
+> - **Instant Refresh (0 seconds):** Clicking the **Refresh** icon on the location or parent group in the RHDH UI (or calling `POST /api/catalog/refresh`) pulls the new group from Git immediately.
 
 ---
 
