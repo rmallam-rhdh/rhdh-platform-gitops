@@ -1,5 +1,6 @@
-# Default values for idp-service-chart (managed by the IDP Platform Engineering team).
-# Application teams override only their app-specific fields in their thin chart/values.yaml.
+# Default values for idp-service-chart (centrally managed by IDP Platform Engineering).
+# Each microservice's separate `<app>-deploy` repository overrides only its
+# app-specific and environment-specific values.
 name: ""
 appId: "APP-1000"
 ownerGroup: "group:default/developers"
@@ -18,23 +19,66 @@ service:
   port: 8080
   healthCheckPath: /health
 
+# Direct non-mesh OpenShift Route (disabled when mesh.enabled=true)
 route:
   enabled: false
 
 clusterBaseDomain: apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
 
+# Team-owned TLS Certificate & Cross-Namespace ReferenceGrant (in app namespace).
+# Enable on the primary deployment owning the team/domain hostname certificate;
+# sibling microservices sharing the same team hostname via path-based routing
+# set `tls.certificate.enabled: false` and `tls.referenceGrant.enabled: false`.
+tls:
+  certificate:
+    enabled: true
+    name: ""
+    secretName: ""          # Defaults to `<release-namespace>-tls`
+    commonName: ""          # Defaults to `app.meshHost`
+    dnsNames: []            # Defaults to `[app.meshHost]`
+    duration: 2160h         # 90d
+    renewBefore: 360h       # 15d
+    issuerRef:
+      name: enterprise-venafi-issuer
+      kind: ClusterIssuer
+      group: cert-manager.io
+    annotations: {}
+      # venafi.cert-manager.io/custom-fields: '[{"name":"Application ID","value":"APP-1000"}]'
+    subject: {}
+  referenceGrant:
+    enabled: true
+    name: allow-shared-gw-tls
+
 mesh:
   enabled: true
   dataplane: ambient
   denyAll: true
+  # Shared team/domain hostname terminated on the central shared Istio Gateway
+  # (defaults to `<namespace>.<clusterBaseDomain>` when empty).
   host: ""
   gateway:
-    name: platform-ingressgateway
-    namespace: istio-system
+    # Attaches to the platform-managed shared Istio Gateway in `gw-ingress`
+    # (does NOT create a per-microservice Gateway unless `create: true`).
+    create: false
+    name: shared-gw
+    namespace: gw-ingress
     className: istio
-    credentialName: istio-ingressgateway-certs
+    sectionName: ""
+  httpRoute:
+    enabled: true
+    host: ""
+    # Path-based routing on the shared team hostname (e.g. `/orders`, `/checkout`, or `/`).
+    pathPrefix: "/"
+    # Optional URLRewrite prefix replacement (set to `"/"` when the backend container
+    # serves `/` and `/health` rather than `/<app>` and `/<app>/health`).
+    rewritePrefix: ""
+    requestTimeout: 30s
+    healthTimeout: 5s
+  # Optional OpenShift passthrough Route -> shared-gw-istio:443.
+  # Normally `false` here because `charts/shared-mesh-gateway` creates one passthrough
+  # Route per hostname centrally in `gw-ingress`.
   ingressRoute:
-    create: true
+    create: false
   ingressPrincipals: []
   waypoint:
     enabled: true

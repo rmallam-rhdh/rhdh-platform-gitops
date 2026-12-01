@@ -2,22 +2,15 @@
 Topology label: backstage.io/kubernetes-id={{ include "app.name" . }}
 {{- if .Values.mesh.enabled }}
 
-North-south: OpenShift Route → Gateway API Gateway → HTTPRoute → app
-  https://{{ include "app.meshHost" . }}
-  Route      {{ .Values.mesh.gateway.namespace }}/{{ include "app.name" . }}-{{ .Release.Namespace }}
-             → Service istio-ingressgateway (TLS passthrough)
-  Gateway    {{ .Values.mesh.gateway.namespace }}/{{ include "app.name" . }}-{{ .Release.Namespace }}
-             (gatewayClassName: {{ .Values.mesh.gateway.className }}, TLS Terminate)
-  HTTPRoute  {{ .Release.Namespace }}/{{ include "app.name" . }}
-             → {{ include "app.name" . }}:{{ .Values.service.port }}
-
-East-west: this chart's deny-all AuthorizationPolicy (plus per-app ALLOW from the gateway).
-STRICT mTLS is not in this chart — Kyverno creates PeerAuthentication default-strict-mtls
-on the namespace when you enrol:
-  oc label namespace {{ .Release.Namespace }} acme.io/mesh-enroll=true istio.io/dataplane-mode=ambient --overwrite
+North-south: OpenShift Passthrough Route → Shared Istio Gateway → Path-Based HTTPRoute → App Pod (HBONE STRICT mTLS)
+  URL:            https://{{ include "app.meshHost" . }}{{ default "/" (((.Values.mesh).httpRoute).pathPrefix) }}
+  Shared Gateway: {{ .Values.mesh.gateway.namespace }}/{{ .Values.mesh.gateway.name }} (gatewayClassName: {{ .Values.mesh.gateway.className }}, TLS Terminate)
+  {{- if (((.Values.tls).certificate).enabled) }}
+  Team Cert:      {{ .Release.Namespace }}/{{ include "app.tlsSecretName" . }} (shared via ReferenceGrant {{ default "allow-shared-gw-tls" .Values.tls.referenceGrant.name }})
+  {{- end }}
+  HTTPRoute:      {{ .Release.Namespace }}/{{ include "app.name" . }} (pathPrefix: {{ default "/" (((.Values.mesh).httpRoute).pathPrefix) }})
+                  → {{ include "app.name" . }}:{{ .Values.service.port }}
 {{- else }}
 
 Direct Route is enabled (mesh off). This path bypasses mTLS and AuthZ.
 {{- end }}
-
-Upgrade: helm upgrade --install {{ .Release.Name }} chart -n {{ .Release.Namespace }}

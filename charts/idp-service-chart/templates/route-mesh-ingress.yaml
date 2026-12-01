@@ -1,10 +1,12 @@
 {{- if and .Values.mesh.enabled .Values.mesh.ingressRoute.create }}
-# OpenShift Route → Istio ingress gateway Service (not the app Service).
-# Passthrough so HAProxy does not terminate TLS; Envoy on the Gateway does.
+{{- $gwSvc := ternary (printf "%s-%s-istio" (include "app.name" .) .Release.Namespace) (printf "%s-istio" .Values.mesh.gateway.name) (default false .Values.mesh.gateway.create) }}
+# OpenShift Passthrough Route -> Shared Istio Ingress Gateway Service (port 443).
+# NOTE: No `spec.path` is set because HAProxy forwards raw TLS by SNI in passthrough mode;
+# Envoy on the shared Gateway decrypts TLS and evaluates path-based HTTPRoutes.
 apiVersion: route.openshift.io/v1
 kind: Route
 metadata:
-  name: {{ include "app.name" . }}-{{ .Release.Namespace }}
+  name: {{ include "app.name" . }}-passthrough
   namespace: {{ .Values.mesh.gateway.namespace }}
   labels:
     {{- include "app.labels" . | nindent 4 }}
@@ -15,12 +17,12 @@ spec:
   host: {{ include "app.meshHost" . }}
   to:
     kind: Service
-    name: {{ include "app.name" . }}-{{ .Release.Namespace }}-istio
+    name: {{ $gwSvc }}
     weight: 100
   port:
-    targetPort: 80
+    targetPort: 443
   tls:
-    termination: edge
+    termination: passthrough
     insecureEdgeTerminationPolicy: Redirect
   wildcardPolicy: None
 {{- end }}

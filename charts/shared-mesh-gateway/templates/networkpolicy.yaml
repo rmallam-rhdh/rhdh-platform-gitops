@@ -1,0 +1,31 @@
+# Allows OpenShift Ingress Router (`passthrough` Routes on :443), Ambient HBONE (:15008),
+# and health probes (:15021) to reach the shared Istio Gateway pods in `gw-ingress`.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Values.gateway.name }}-allow-ingress
+  namespace: {{ .Values.gatewayNamespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  podSelector:
+    matchLabels:
+      gateway.networking.k8s.io/gateway-name: {{ .Values.gateway.name }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              network.openshift.io/policy-group: ingress
+      ports:
+        - protocol: TCP
+          port: 443
+    - ports:
+        - protocol: TCP
+          port: 15008
+        - protocol: TCP
+          port: 15021
+    - from:
+        - ipBlock:
+            cidr: 169.254.7.127/32

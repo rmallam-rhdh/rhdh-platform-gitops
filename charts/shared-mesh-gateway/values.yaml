@@ -1,0 +1,34 @@
+# Centrally managed Shared Mesh Ingress Gateway (`gw-ingress`).
+# Each entry in `hosts:` creates:
+#   1. One HTTPS :443 listener on `shared-gw` referencing the app team's TLS Secret
+#      in `<host.namespace>` (authorized by the team's `ReferenceGrant`) and locking
+#      `allowedRoutes` strictly to `<host.namespace>`.
+#   2. One OpenShift `passthrough` Route (`host` -> `shared-gw-istio:443`) so
+#      OpenShift HAProxy forwards raw TLS by SNI without F5 or wildcard certs.
+# All path-based routing (`/service-a`, `/service-b`) is handled by `HTTPRoute`s
+# inside each app team's own `<app>-deploy` repository.
+
+gatewayNamespace: gw-ingress
+createNamespace: true
+
+gateway:
+  name: shared-gw
+  className: istio
+  serviceType: ClusterIP
+
+clusterBaseDomain: apps.example.com
+
+# Team / domain hostnames onboarded to the shared mesh gateway (up to 64 per Gateway shard).
+hosts:
+  - name: payments
+    # Omit `hostname` to default to `<name>.<clusterBaseDomain>`
+    hostname: ""
+    # Application team namespace owning the Venafi Certificate, ReferenceGrant, and HTTPRoutes
+    namespace: payments-dev
+    # Name of the TLS Secret created by cert-manager/Venafi in `<namespace>`
+    tlsSecretName: payments-dev-tls
+
+  - name: retail
+    hostname: ""
+    namespace: retail-dev
+    tlsSecretName: retail-dev-tls

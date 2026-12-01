@@ -1,0 +1,13 @@
+# PRD environment overrides (pass `-f values.yaml -f values-prd.yaml`)
+idp-service-chart:
+  replicaCount: 3
+  tls:
+    certificate:
+      commonName: ${{ values.targetNamespace }}.${{ values.clusterBaseDomain }}
+      dnsNames:
+        - ${{ values.targetNamespace }}.${{ values.clusterBaseDomain }}
+        - ${{ values.targetNamespace }}.gslb.example.com
+  mesh:
+    httpRoute:
+      host: ${{ values.targetNamespace }}.${{ values.clusterBaseDomain }}
+      pathPrefix: ${{ values.routePathPrefix | default("/" + values.appName) | dump }}

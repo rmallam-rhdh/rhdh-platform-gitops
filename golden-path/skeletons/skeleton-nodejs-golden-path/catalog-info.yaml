@@ -63,11 +63,11 @@ metadata:
     servicenow.com/support-group: ${{ values.groupName | default("group:default/developers") | dump }}
     servicenow.com/app-id: ${{ values.appId | default("APP-1002") | dump }}
 
-    # 8. OpenShift Dev Spaces (Pinned to GitOps Pre-Created User Namespace)
+    # 8. OpenShift Dev Spaces & Dedicated Deployment Repository
     acme.io/devfile-path: devfile.yaml
-    acme.io/helm-chart: chart
+    acme.io/deploy-repo: ${{ (values.githubOwner + "/" + (values.deployRepoName | default(values.appName + "-deploy"))) | dump }}
     acme.io/mesh: ambient
-    acme.io/mesh-ingress: gateway
+    acme.io/mesh-ingress: shared-gateway-passthrough
     acme.io/devspaces-namespace: ${{ values.workspaceNamespace | default("cluster-admin-devspaces-r7k2m") | dump }}
     acme.io/devspaces-url: ${{ values.devSpacesBaseUrl | dump }}
     acme.io/devspaces-factory-url: ${{ (values.devSpacesBaseUrl + "#https://github.com/" + values.githubOwner + "/" + values.appName + "?devfilePath=devfile.yaml&namespace=" + (values.workspaceNamespace | default("cluster-admin-devspaces-r7k2m")) + "&policies.create=peruser") | dump }}
@@ -84,11 +84,11 @@ metadata:
       url: https://backstage-developer-hub-rhdh.${{ values.clusterBaseDomain }}/create/templates/default/acme-start-feature-devspaces
       icon: scaffolder
       type: devspaces
-    - title: Helm Chart & Ambient Mesh Policy (/chart)
-      url: https://github.com/${{ values.githubOwner }}/${{ values.appName }}/tree/main/chart
+    - title: "Application Deployment Chart Repo (${{ values.deployRepoName | default(values.appName + '-deploy') }})"
+      url: https://github.com/${{ values.githubOwner }}/${{ values.deployRepoName | default(values.appName + "-deploy") }}
       icon: github
       type: gitops
-    - title: Jenkinsfile CI/CD Pipeline (Test -> Sonar -> Helm)
+    - title: Jenkinsfile CI Pipeline (Lint -> Unit Tests -> SonarQube)
       url: https://github.com/${{ values.githubOwner }}/${{ values.appName }}/blob/main/Jenkinsfile
       icon: github
       type: cicd

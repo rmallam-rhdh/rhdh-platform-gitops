@@ -1,11 +1,12 @@
 apiVersion: v2
 name: idp-service-chart
 description: >
-  IDP Platform Engineering shared base Helm chart for all enterprise microservices
-  (Quarkus, Spring Boot, Node.js). Renders standardized Deployment, Service,
-  ServiceAccount, OpenShift Route, Ambient Service Mesh (Gateway API Gateway,
-  HTTPRoute, Waypoint Proxy, AuthorizationPolicy, DestinationRule), and mandatory
-  platform labels (backstage.io/kubernetes-id and platform.idp/app-id).
+  IDP Platform Engineering centrally managed base Helm chart for enterprise
+  microservices (Quarkus, Spring Boot, Node.js). Renders Deployment, Service,
+  ServiceAccount, Ambient Service Mesh path-based HTTPRoute attaching to a
+  shared Istio Gateway, team-owned Venafi Certificate + ReferenceGrant,
+  optional OpenShift passthrough Route, Waypoint Proxy, and STRICT mTLS
+  AuthorizationPolicy.
 type: application
-version: 1.0.0
+version: 1.1.0
 appVersion: "1.0.0"

@@ -148,6 +148,34 @@ spec:
           title: OpenShift Apps Domain
           type: string
           default: apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+        sharedGatewayName:
+          title: Shared Mesh Ingress Gateway Name
+          description: Centrally managed Istio Gateway receiving SNI passthrough traffic from OpenShift Routes.
+          type: string
+          default: shared-gw
+        sharedGatewayNamespace:
+          title: Shared Mesh Ingress Gateway Namespace
+          type: string
+          default: gw-ingress
+        teamIngressHost:
+          title: Team / Domain Ingress Hostname (Optional)
+          description: Leave empty to default to `<targetNamespace>.<clusterBaseDomain>`.
+          type: string
+          default: ""
+        routePathPrefix:
+          title: Path-Based Routing Prefix (Optional)
+          description: URL path prefix routed by HTTPRoute on the shared Gateway (defaults to `/<appName>`).
+          type: string
+          default: ""
+        enableTeamCertificate:
+          title: Create Team Venafi Certificate & ReferenceGrant in Deploy Chart
+          description: Enable on the first service owning the team hostname cert; uncheck for additional path-routed services sharing that cert.
+          type: boolean
+          default: true
+        venafiIssuerName:
+          title: cert-manager Venafi Issuer / ClusterIssuer Name
+          type: string
+          default: enterprise-venafi-issuer
         sonarHostUrl:
           title: SonarQube URL
           type: string
@@ -201,7 +229,7 @@ spec:
           ${{ 'FOUND existing namespace (' + steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace + ') -> SKIPPING GitOps values.yaml update and reusing existing namespace!' if steps['parse-devspaces-values'].output.content.users[parameters.userSlug] else ('NOT FOUND -> Will append user ' + parameters.userSlug + ' with namespace ' + parameters.userSlug + '-devspaces-' + parameters.namespaceSuffix + ' to charts/devspaces-user-namespaces/values.yaml and push to GitOps!') }}
 
     - id: fetch-skeleton
-      name: Scaffold Node.js 20 Code, Jenkinsfile, SonarQube, Helm Chart & Command Centre Catalog
+      name: Scaffold Node.js 20 Application Source Repo (Pure App Code, CI & Catalog)
       action: fetch:template
       input:
         url: https://github.com/${{ parameters.githubOwner }}/${{ parameters.gitopsRepoName }}/tree/main/golden-path/skeletons/skeleton-nodejs-golden-path
@@ -210,6 +238,7 @@ spec:
           appId: ${{ parameters.appId }}
           groupName: ${{ parameters.groupName }}
           appName: ${{ parameters.appName }}
+          deployRepoName: ${{ parameters.appName }}-deploy
           appDescription: ${{ parameters.appDescription }}
           githubOwner: ${{ parameters.githubOwner }}
           gitopsRepoName: ${{ parameters.gitopsRepoName }}
@@ -233,8 +262,36 @@ spec:
           serviceNowEntityId: ${{ parameters.serviceNowEntityId }}
           dynatraceEntityId: ${{ parameters.dynatraceEntityId }}
 
+    - id: fetch-deploy-chart
+      name: Scaffold Dedicated Application Deployment Chart Repo (Venafi Cert + ReferenceGrant + Path HTTPRoute)
+      action: fetch:template
+      input:
+        url: https://github.com/${{ parameters.githubOwner }}/${{ parameters.gitopsRepoName }}/tree/main/golden-path/app-deploy-chart
+        targetPath: ./deploy-repo
+        copyWithoutTemplating:
+          - charts/*.tgz
+        values:
+          runtimeType: nodejs
+          bootstrapImageRepo: registry.access.redhat.com/ubi9/nodejs-20-minimal
+          bootstrapImageTag: latest
+          appId: ${{ parameters.appId }}
+          groupName: ${{ parameters.groupName }}
+          appName: ${{ parameters.appName }}
+          appDescription: ${{ parameters.appDescription }}
+          systemName: ${{ parameters.systemName }}
+          port: ${{ parameters.port }}
+          targetNamespace: ${{ parameters.targetNamespace }}
+          clusterBaseDomain: ${{ parameters.clusterBaseDomain }}
+          sharedGatewayName: ${{ parameters.sharedGatewayName }}
+          sharedGatewayNamespace: ${{ parameters.sharedGatewayNamespace }}
+          teamIngressHost: ${{ parameters.teamIngressHost if parameters.teamIngressHost else (parameters.targetNamespace + '.' + parameters.clusterBaseDomain) }}
+          routePathPrefix: ${{ parameters.routePathPrefix if parameters.routePathPrefix else ('/' + parameters.appName) }}
+          enableTeamCertificate: ${{ parameters.enableTeamCertificate }}
+          venafiIssuerName: ${{ parameters.venafiIssuerName }}
+          venafiIssuerKind: ClusterIssuer
+
     - id: create-github-repo
-      name: Create Node.js Service Repository on GitHub
+      name: Create Node.js Source Repository (${{ parameters.appName }}) on GitHub
       action: github:repo:create
       input:
         repoUrl: github.com?owner=${{ parameters.githubOwner }}&repo=${{ parameters.appName }}
@@ -258,7 +315,7 @@ spec:
         insecureSsl: true
 
     - id: publish
-      name: Push Node.js Service & Thin Helm Chart to GitHub (Triggers Jenkins Build #1 Immediately via Webhook)
+      name: Push Node.js Source Code to ${{ parameters.appName }}
       action: github:repo:push
       input:
         sourcePath: ./app-repo
@@ -268,15 +325,35 @@ spec:
         protectEnforceAdmins: false
         gitCommitMessage: "feat(${{ parameters.appId }}): scaffold Node.js 20 golden path service ${{ parameters.appName }}"
 
+    - id: create-deploy-repo
+      name: Create Dedicated Deployment Chart Repository (${{ parameters.appName }}-deploy) on GitHub
+      action: github:repo:create
+      input:
+        repoUrl: github.com?owner=${{ parameters.githubOwner }}&repo=${{ parameters.appName }}-deploy
+        description: "GitOps Helm Deployment Chart for ${{ parameters.appName }} [APPID: ${{ parameters.appId }}]"
+        defaultBranch: main
+        repoVisibility: public
+
+    - id: publish-deploy-repo
+      name: Push Deployment Helm Chart (Cert + ReferenceGrant + Path HTTPRoute) to ${{ parameters.appName }}-deploy
+      action: github:repo:push
+      input:
+        sourcePath: ./deploy-repo
+        repoUrl: github.com?owner=${{ parameters.githubOwner }}&repo=${{ parameters.appName }}-deploy
+        defaultBranch: main
+        protectDefaultBranch: false
+        protectEnforceAdmins: false
+        gitCommitMessage: "feat(${{ parameters.appId }}): scaffold deployment chart for ${{ parameters.appName }}"
+
     - id: create-argocd-app
-      name: Wire Application to Argo CD & Auto-Deploy Thin Helm Chart to Dev Namespace (${{ parameters.targetNamespace }})
+      name: Wire Application to Argo CD & Auto-Deploy ${{ parameters.appName }}-deploy to ${{ parameters.targetNamespace }}
       action: argocd:create-resources
       input:
         appName: ${{ parameters.appName }}
         argoInstance: nonprod-argo
         namespace: ${{ parameters.targetNamespace }}
-        repoUrl: https://github.com/${{ parameters.githubOwner }}/${{ parameters.appName }}.git
-        path: chart
+        repoUrl: https://github.com/${{ parameters.githubOwner }}/${{ parameters.appName }}-deploy.git
+        path: .
         projectName: default
         labelValue: ${{ parameters.appName }}
 
@@ -368,9 +445,9 @@ spec:
       - title: catalog-info.yaml
         icon: github
         url: ${{ steps['publish'].output.repoContentsUrl }}/catalog-info.yaml
-      - title: Helm Chart & Ambient Mesh (/chart)
+      - title: Application Deployment Chart Repo (${{ parameters.appName }}-deploy)
         icon: github
-        url: ${{ steps['publish'].output.repoContentsUrl }}/chart
+        url: ${{ steps['publish-deploy-repo'].output.remoteUrl }}
       - title: Jenkinsfile CI/CD Pipeline
         icon: github
         url: ${{ steps['publish'].output.repoContentsUrl }}/Jenkinsfile

@@ -1,4 +1,5 @@
 {{- if and .Values.mesh.enabled .Values.mesh.denyAll }}
+{{- $gwPrincipal := ternary (printf "cluster.local/ns/%s/sa/%s-%s-istio" .Values.mesh.gateway.namespace (include "app.name" .) .Release.Namespace) (printf "cluster.local/ns/%s/sa/%s-istio" .Values.mesh.gateway.namespace .Values.mesh.gateway.name) (default false .Values.mesh.gateway.create) }}
 apiVersion: security.istio.io/v1beta1
 kind: AuthorizationPolicy
 metadata:
@@ -9,9 +10,8 @@ metadata:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec: {}
 ---
-# North-south only: shared or per-app ingress gateway.
-# Applied directly to the workload pod selector so ztunnel permits HBONE traffic
-# when an Istio ingress gateway forwards directly to the pod IP.
+# North-south ingress: permits HBONE STRICT mTLS traffic from the shared Istio
+# ingress gateway ServiceAccount (`cluster.local/ns/gw-ingress/sa/shared-gw-istio`).
 apiVersion: security.istio.io/v1beta1
 kind: AuthorizationPolicy
 metadata:
@@ -29,7 +29,7 @@ spec:
     - from:
         - source:
             principals:
-              - {{ printf "cluster.local/ns/%s/sa/%s-%s-istio" .Values.mesh.gateway.namespace (include "app.name" .) .Release.Namespace | quote }}
+              - {{ $gwPrincipal | quote }}
               {{- range .Values.mesh.ingressPrincipals }}
               - {{ . | quote }}
               {{- end }}

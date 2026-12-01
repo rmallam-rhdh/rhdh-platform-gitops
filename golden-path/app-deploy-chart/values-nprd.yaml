@@ -1,0 +1,13 @@
+# NPRD environment overrides (pass `-f values.yaml -f values-nprd.yaml`)
+idp-service-chart:
+  replicaCount: 2
+  tls:
+    certificate:
+      commonName: ${{ values.targetNamespace }}-nprd.${{ values.clusterBaseDomain }}
+      dnsNames:
+        - ${{ values.targetNamespace }}-nprd.${{ values.clusterBaseDomain }}
+        - ${{ values.targetNamespace }}-nprd.gslb.example.com
+  mesh:
+    httpRoute:
+      host: ${{ values.targetNamespace }}-nprd.${{ values.clusterBaseDomain }}
+      pathPrefix: ${{ values.routePathPrefix | default("/" + values.appName) | dump }}

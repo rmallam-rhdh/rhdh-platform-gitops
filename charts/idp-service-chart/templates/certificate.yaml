@@ -1,0 +1,48 @@
+{{- if and .Values.mesh.enabled (((.Values.tls).certificate).enabled) }}
+{{- $cert := .Values.tls.certificate }}
+{{- $host := include "app.meshHost" . }}
+{{- $secretName := include "app.tlsSecretName" . }}
+# Team-owned Venafi / cert-manager leaf Certificate (no wildcard).
+# Lives in the application team's own namespace and is shared across all
+# path-routed microservices on this team hostname via ReferenceGrant.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ default (printf "%s-cert" .Release.Namespace) $cert.name }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    {{- with $cert.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  secretName: {{ $secretName }}
+  commonName: {{ default $host $cert.commonName | quote }}
+  dnsNames:
+    {{- if $cert.dnsNames }}
+    {{- range $cert.dnsNames }}
+    - {{ . | quote }}
+    {{- end }}
+    {{- else }}
+    - {{ $host | quote }}
+    {{- end }}
+  {{- if $cert.duration }}
+  duration: {{ $cert.duration }}
+  {{- end }}
+  {{- if $cert.renewBefore }}
+  renewBefore: {{ $cert.renewBefore }}
+  {{- end }}
+  {{- with $cert.subject }}
+  subject:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  privateKey:
+    algorithm: RSA
+    size: 2048
+    rotationPolicy: Always
+  issuerRef:
+    name: {{ $cert.issuerRef.name }}
+    kind: {{ default "ClusterIssuer" $cert.issuerRef.kind }}
+    group: {{ default "cert-manager.io" $cert.issuerRef.group }}
+{{- end }}

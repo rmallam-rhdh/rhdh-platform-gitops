@@ -32,14 +32,14 @@ metadata:
     jfrog-artifactory/image-name: ${{ values.appName }}
     dynatrace.com/dynatrace-entity-id: SERVICE-39720C1E0047A5C0
     acme.io/devfile-path: devfile.yaml
-    acme.io/helm-chart: chart
+    acme.io/deploy-repo: ${{ values.githubOwner }}/${{ values.appName }}-deploy
     acme.io/mesh: ambient
-    acme.io/mesh-ingress: gateway
+    acme.io/mesh-ingress: shared-gateway-passthrough
     acme.io/devspaces-url: ${{ values.devSpacesBaseUrl }}
     acme.io/devspaces-factory-url: ${{ values.devSpacesBaseUrl }}#https://github.com/${{ values.githubOwner }}/${{ values.appName }}?new&devfilePath=devfile.yaml
   links:
-    - url: https://github.com/${{ values.githubOwner }}/${{ values.appName }}/tree/main/chart
-      title: Helm chart
+    - url: https://github.com/${{ values.githubOwner }}/${{ values.appName }}-deploy
+      title: Deployment Helm Chart Repo
       icon: github
     - url: https://github.com/${{ values.githubOwner }}/${{ values.appName }}/blob/main/Jenkinsfile
       title: Jenkinsfile

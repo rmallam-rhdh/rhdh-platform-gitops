@@ -1,0 +1,118 @@
+# ==============================================================================
+# Dedicated Application Deployment Chart (`${{ values.appName }}-deploy`)
+# Separated from the application source repository (`${{ values.appName }}`).
+# Consumes the centrally managed `idp-service-chart:1.1.0` dependency and owns:
+#   1. Workload image, replicas, and resource sizing
+#   2. Team-owned Venafi leaf `Certificate` + cross-namespace `ReferenceGrant`
+#      (allowing the central shared Istio `Gateway` to terminate TLS)
+#   3. Path-based `HTTPRoute` (`PathPrefix: ${{ values.routePathPrefix }}`)
+#      attaching to the central shared `Gateway` (`${{ values.sharedGatewayName }}`)
+# ==============================================================================
+idp-service-chart:
+  name: ${{ values.appName }}
+  appId: ${{ values.appId | default("APP-2048") | dump }}
+  ownerGroup: ${{ values.groupName | default("group:default/developers") | dump }}
+  namespace: ${{ values.targetNamespace }}
+
+  replicaCount: 1
+
+  image:
+    repository: ${{ values.bootstrapImageRepo | default("registry.access.redhat.com/ubi9/nodejs-20-minimal") }}
+    tag: ${{ values.bootstrapImageTag | default("latest") | dump }}
+    pullPolicy: IfNotPresent
+
+  # Bootstrap health/info HTTP listener so Argo CD marks the service Healthy
+  # immediately upon scaffolding; CI/CD updates `image.repository` & `image.tag`
+  # and sets `command: []` once the first application container image is built.
+  {% if values.runtimeType == 'quarkus' -%}
+  command:
+    - /bin/bash
+    - -c
+    - |
+      mkdir -p /tmp/web/api
+      printf '{"status":"ok","app":"${{ values.appName }}","appId":"${{ values.appId | default("APP-1042") }}"}\n' > /tmp/web/health
+      printf '{"service":"${{ values.appName }}","system":"${{ values.systemName }}","appId":"${{ values.appId | default("APP-1042") }}","message":"ok"}\n' > /tmp/web/api/index.html
+      printf '<!doctype html><html><body style="font-family:sans-serif;margin:2rem"><h1>${{ values.appName }} (${{ values.appId | default("APP-1042") }})</h1><p>${{ values.appDescription }}</p><p>Routed via Passthrough Route -> Shared Gateway -> Path HTTPRoute (${{ values.routePathPrefix }})</p></body></html>\n' > /tmp/web/index.html
+      exec java -m jdk.httpserver -b 0.0.0.0 -p ${{ values.port }} -d /tmp/web
+  {% else -%}
+  command:
+    - node
+    - -e
+    - |
+      const http = require('http');
+      const port = Number(process.env.PORT || ${{ values.port }});
+      http.createServer((req, res) => {
+        if (req.url === '/health' || req.url === '/healthz') {
+          res.writeHead(200, {'Content-Type': 'application/json'});
+          return res.end(JSON.stringify({status: 'ok', app: '${{ values.appName }}', appId: '${{ values.appId | default("APP-2048") }}'}));
+        }
+        res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'});
+        res.end('<!doctype html><html><body style="font-family:sans-serif;margin:2rem"><h1>${{ values.appName }} (${{ values.appId | default("APP-2048") }})</h1><p>${{ values.appDescription }}</p><p>Routed via Passthrough Route -> Shared Gateway -> Path HTTPRoute (${{ values.routePathPrefix }})</p></body></html>');
+      }).listen(port, '0.0.0.0', () => console.log('${{ values.appName }} listening on ' + port));
+  {% endif %}
+
+  service:
+    port: ${{ values.port }}
+    healthCheckPath: /health
+
+  clusterBaseDomain: ${{ values.clusterBaseDomain }}
+
+  # ----------------------------------------------------------------------------
+  # Team-Owned Venafi TLS Certificate & ReferenceGrant (in `${{ values.targetNamespace }}`)
+  # NOTE: Set `enabled: false` on sibling microservices in the same namespace
+  # that share the existing team hostname certificate (`${{ values.targetNamespace }}-tls`).
+  # ----------------------------------------------------------------------------
+  tls:
+    certificate:
+      enabled: ${{ values.enableTeamCertificate | default(true) }}
+      name: ${{ values.targetNamespace }}-cert
+      secretName: ${{ values.targetNamespace }}-tls
+      commonName: ${{ values.teamIngressHost | default(values.targetNamespace + "." + values.clusterBaseDomain) | dump }}
+      dnsNames:
+        - ${{ values.teamIngressHost | default(values.targetNamespace + "." + values.clusterBaseDomain) | dump }}
+      duration: 2160h
+      renewBefore: 360h
+      issuerRef:
+        name: ${{ values.venafiIssuerName | default("enterprise-venafi-issuer") | dump }}
+        kind: ${{ values.venafiIssuerKind | default("ClusterIssuer") | dump }}
+        group: cert-manager.io
+      annotations:
+        venafi.cert-manager.io/custom-fields: '[{"name":"Application ID","value":"${{ values.appId | default("APP-2048") }}"}]'
+    referenceGrant:
+      enabled: ${{ values.enableTeamCertificate | default(true) }}
+      name: allow-shared-gw-tls
+
+  # ----------------------------------------------------------------------------
+  # Ambient Mesh + Shared Gateway + Path-Based HTTPRoute
+  # Traffic Flow: OpenShift Passthrough Route (SNI) -> Shared Istio Gateway (:443)
+  #               -> Path-Based HTTPRoute (`${{ values.routePathPrefix }}`) -> Pod
+  # ----------------------------------------------------------------------------
+  mesh:
+    enabled: true
+    dataplane: ambient
+    denyAll: true
+    gateway:
+      create: false
+      name: ${{ values.sharedGatewayName | default("shared-gw") | dump }}
+      namespace: ${{ values.sharedGatewayNamespace | default("gw-ingress") | dump }}
+      className: istio
+    httpRoute:
+      enabled: true
+      host: ${{ values.teamIngressHost | default(values.targetNamespace + "." + values.clusterBaseDomain) | dump }}
+      pathPrefix: ${{ values.routePathPrefix | default("/" + values.appName) | dump }}
+      rewritePrefix: "/"
+      requestTimeout: 30s
+      healthTimeout: 5s
+    ingressRoute:
+      # Central `charts/shared-mesh-gateway` owns the passthrough Route in `gw-ingress`
+      create: false
+    waypoint:
+      enabled: true
+
+  resources:
+    requests:
+      cpu: ${{ "100m" if values.runtimeType == "quarkus" else "50m" }}
+      memory: ${{ "256Mi" if values.runtimeType == "quarkus" else "128Mi" }}
+    limits:
+      cpu: ${{ "500m" if values.runtimeType == "quarkus" else "250m" }}
+      memory: ${{ "512Mi" if values.runtimeType == "quarkus" else "256Mi" }}

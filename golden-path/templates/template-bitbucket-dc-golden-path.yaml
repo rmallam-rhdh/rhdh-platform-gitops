@@ -2,13 +2,18 @@ apiVersion: scaffolder.backstage.io/v1beta3
 kind: Template
 metadata:
   name: bitbucket-datacenter-golden-path
-  title: Bitbucket Data Center Golden Path Service (OAuth 2.0)
-  description: Scaffolds a new service repository in Bitbucket Data Center using the logged-in developer's OAuth 2.0 credentials (PROJECT_ADMIN + REPO_WRITE)
+  title: Bitbucket Data Center Golden Path Service (3-Repo Split + OAuth 2.0)
+  description: >
+    Scaffolds BOTH the Application Source Repository (<repo>) and the separate
+    Application Deployment Chart Repository (<repo>-deploy — Venafi Certificate,
+    ReferenceGrant, and path-based HTTPRoute on shared Istio Gateway) in Bitbucket
+    Data Center using the logged-in developer's OAuth 2.0 credentials.
   tags:
     - bitbucket
     - datacenter
     - oauth2
     - golden-path
+    - service-mesh
 spec:
   owner: group:default/platform-team
   type: service
@@ -18,10 +23,14 @@ spec:
       required:
         - repoUrl
         - appDescription
+        - targetNamespace
       properties:
         repoUrl:
-          title: Bitbucket Data Center Repository Location
-          description: Select your Bitbucket Data Center Project (PLAT, PAY, or RET) and repository name. RHDH will prompt for Bitbucket Data Center OAuth 2.0 consent on first use.
+          title: Bitbucket Data Center Source Repository Location
+          description: >
+            Select your Bitbucket Data Center Project and microservice name.
+            RHDH creates `<repo>` for source code and `<repo>-deploy` for the
+            GitOps Helm deployment chart.
           type: string
           ui:field: RepoUrlPicker
           ui:options:
@@ -37,6 +46,10 @@ spec:
                 bitbucket:
                   - PROJECT_ADMIN
                   - REPO_WRITE
+        appId:
+          title: Application ID (APPID)
+          type: string
+          default: APP-2048
         appDescription:
           title: Service Description
           type: string
@@ -49,31 +62,108 @@ spec:
             - group:default/team-payments
             - group:default/team-retail
             - group:default/developers
+        targetNamespace:
+          title: Target OpenShift Namespace
+          type: string
+          default: payments-dev
+        clusterBaseDomain:
+          title: OpenShift Apps Domain
+          type: string
+          default: apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+        sharedGatewayName:
+          title: Shared Mesh Ingress Gateway Name
+          type: string
+          default: shared-gw
+        sharedGatewayNamespace:
+          title: Shared Mesh Ingress Gateway Namespace
+          type: string
+          default: gw-ingress
+        routePathPrefix:
+          title: Path-Based Routing Prefix (Defaults to /<repo>)
+          type: string
+          default: ""
+        enableTeamCertificate:
+          title: Create Team Venafi Certificate & ReferenceGrant in Deploy Chart
+          type: boolean
+          default: true
+        venafiIssuerName:
+          title: cert-manager Venafi Issuer / ClusterIssuer Name
+          type: string
+          default: enterprise-venafi-issuer
 
   steps:
     - id: fetch-skeleton
-      name: 1. Render Golden Path Application Skeleton
+      name: 1. Render Application Source Skeleton (Pure App Code, No Helm Chart)
       action: fetch:template
       input:
-        url: ../skeletons/skeleton-nodejs-website
+        url: ../skeletons/skeleton-nodejs-golden-path
+        targetPath: ./app-repo
         values:
+          appId: ${{ parameters.appId }}
+          appName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          deployRepoName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}-deploy
+          appDescription: ${{ parameters.appDescription }}
+          groupName: ${{ parameters.ownerGroup }}
+          githubOwner: ${{ (parameters.repoUrl | parseRepoUrl).project }}
+          systemName: ${{ (parameters.repoUrl | parseRepoUrl).project | lower }}
+          port: 3000
+          targetNamespace: ${{ parameters.targetNamespace }}
+          clusterBaseDomain: ${{ parameters.clusterBaseDomain }}
+          devSpacesBaseUrl: https://devspaces.${{ parameters.clusterBaseDomain }}
+
+    - id: fetch-deploy-chart
+      name: 2. Render Separate Application Deployment Chart (Cert + ReferenceGrant + Path HTTPRoute)
+      action: fetch:template
+      input:
+        url: ../app-deploy-chart
+        targetPath: ./deploy-repo
+        copyWithoutTemplating:
+          - charts/*.tgz
+        values:
+          runtimeType: nodejs
+          bootstrapImageRepo: registry.access.redhat.com/ubi9/nodejs-20-minimal
+          bootstrapImageTag: latest
+          appId: ${{ parameters.appId }}
+          groupName: ${{ parameters.ownerGroup }}
           appName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
           appDescription: ${{ parameters.appDescription }}
-          owner: ${{ parameters.ownerGroup }}
+          systemName: ${{ (parameters.repoUrl | parseRepoUrl).project | lower }}
+          port: 3000
+          targetNamespace: ${{ parameters.targetNamespace }}
+          clusterBaseDomain: ${{ parameters.clusterBaseDomain }}
+          sharedGatewayName: ${{ parameters.sharedGatewayName }}
+          sharedGatewayNamespace: ${{ parameters.sharedGatewayNamespace }}
+          teamIngressHost: ${{ parameters.targetNamespace }}.${{ parameters.clusterBaseDomain }}
+          routePathPrefix: ${{ parameters.routePathPrefix if parameters.routePathPrefix else ('/' + (parameters.repoUrl | parseRepoUrl).repo) }}
+          enableTeamCertificate: ${{ parameters.enableTeamCertificate }}
+          venafiIssuerName: ${{ parameters.venafiIssuerName }}
+          venafiIssuerKind: ClusterIssuer
 
-    - id: publish-bitbucket-dc
-      name: 2. Create Repository & Push Code to Bitbucket Data Center (Using User OAuth 2.0 Token)
+    - id: publish-bitbucket-dc-code
+      name: 3. Create & Push Application Source Repo in Bitbucket Data Center
       action: publish:bitbucketServer
       input:
         repoUrl: ${{ parameters.repoUrl }}
-        description: ${{ parameters.appDescription }}
+        sourcePath: ./app-repo
+        description: "${{ parameters.appDescription }} (Source Code)"
+        defaultBranch: main
+        repoVisibility: private
+        token: ${{ secrets.USER_OAUTH_TOKEN }}
+
+    - id: publish-bitbucket-dc-deploy
+      name: 4. Create & Push Application Deployment Chart Repo (<repo>-deploy) in Bitbucket Data Center
+      action: publish:bitbucketServer
+      input:
+        repoUrl: ${{ (parameters.repoUrl | parseRepoUrl).host }}?project=${{ (parameters.repoUrl | parseRepoUrl).project }}&repo=${{ (parameters.repoUrl | parseRepoUrl).repo }}-deploy
+        sourcePath: ./deploy-repo
+        description: "${{ parameters.appDescription }} (Helm Deployment Chart + Mesh Routing + Cert/ReferenceGrant)"
         defaultBranch: main
         repoVisibility: private
         token: ${{ secrets.USER_OAUTH_TOKEN }}
 
   output:
     links:
-      - title: Open Repository in Bitbucket Data Center
-        url: ${{ steps['publish-bitbucket-dc'].output.repoContentsUrl }}
-      - title: Bitbucket Data Center OAuth Audit Dashboard
-        url: https://bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+      - title: Application Source Repo in Bitbucket Data Center
+        url: ${{ steps['publish-bitbucket-dc-code'].output.repoContentsUrl }}
+      - title: Application Deployment Chart Repo (<repo>-deploy) in Bitbucket Data Center
+        url: ${{ steps['publish-bitbucket-dc-deploy'].output.repoContentsUrl }}

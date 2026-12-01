@@ -52,6 +52,7 @@ helm lint "$ROOT/charts/developer-hub" >/dev/null
 helm lint "$ROOT/charts/squid" >/dev/null
 helm lint "$ROOT/charts/devspaces-user-namespaces" >/dev/null
 helm lint "$ROOT/charts/idp-service-chart" >/dev/null
+helm lint "$ROOT/charts/shared-mesh-gateway" >/dev/null
 helm lint "$ROOT/charts/gateway-cert-lab" -f "$ROOT/charts/gateway-cert-lab/values-deploy.yaml" >/dev/null
 
 CNPG="$(mktemp)"; DR="$(mktemp)"; SM="$(mktemp)"; DS="$(mktemp)"; HUB="$(mktemp)"; SQUID="$(mktemp)"
@@ -100,7 +101,9 @@ need "$HUB" "https://github.com/rmallam-rhdh/rhdh-platform-gitops/blob/main/gold
 need "$HUB" "https://github.com/rmallam-rhdh/rhdh-platform-gitops/blob/main/golden-path/templates/template-promote-to-prod.yaml"
 need "$ROOT/golden-path/templates/template-promote-to-prod.yaml" "name: promote-service-to-production"
 need "$ROOT/golden-path/templates/template-nodejs-golden-path.yaml" "golden-path/skeletons/skeleton-nodejs-golden-path"
+need "$ROOT/golden-path/templates/template-nodejs-golden-path.yaml" "golden-path/app-deploy-chart"
 need "$ROOT/golden-path/templates/template-quarkus-golden-path.yaml" "golden-path/skeletons/skeleton-quarkus-golden-path"
+need "$ROOT/golden-path/templates/template-quarkus-golden-path.yaml" "golden-path/app-deploy-chart"
 need "$ROOT/golden-path/templates/template-quarkus-golden-path.yaml" "charts/devspaces-user-namespaces/values.yaml"
 need "$ROOT/golden-path/templates/template-nodejs-golden-path.yaml" "charts/devspaces-user-namespaces/values.yaml"
 need "$ROOT/argocd/apps/devspaces-user-namespaces.yaml" "charts/devspaces-user-namespaces"
@@ -153,7 +156,37 @@ forbid "$SQUID" "istio.io/dataplane-mode"
 need "$ROOT/examples/rhdh-secrets.example.yaml" ".service-now.com"
 need "$ROOT/charts/developer-hub/values.yaml" ".service-now.com"
 
-echo "== system: gateway-cert-lab =="
+echo "== system: gateway-cert-lab & shared-mesh-gateway & idp-service-chart =="
+SMGW="$(mktemp)"
+IDPSVC="$(mktemp)"
+helm template smgw "$ROOT/charts/shared-mesh-gateway" >"$SMGW"
+helm template checkout "$ROOT/charts/idp-service-chart" \
+  --namespace payments-dev \
+  --set name=checkout \
+  --set mesh.httpRoute.host=payments.apps.example.com \
+  --set mesh.httpRoute.pathPrefix=/checkout \
+  --set mesh.httpRoute.rewritePrefix=/ >"$IDPSVC"
+need "$SMGW" "kind: Gateway"
+need "$SMGW" "termination: passthrough"
+need "$SMGW" "name: payments-dev-tls"
+need "$SMGW" "namespace: payments-dev"
+forbid "$SMGW" "kind: Subscription"
+need "$IDPSVC" "kind: Certificate"
+need "$IDPSVC" "kind: ReferenceGrant"
+need "$IDPSVC" "kind: HTTPRoute"
+need "$IDPSVC" "value: /checkout/health"
+need "$IDPSVC" "value: /checkout"
+need "$IDPSVC" "replacePrefixMatch: /"
+need "$IDPSVC" "cluster.local/ns/gw-ingress/sa/shared-gw-istio"
+forbid "$IDPSVC" "istio: ingressgateway"
+forbid "$IDPSVC" "allow-gateway-ingress"
+rm -f "$SMGW" "$IDPSVC"
+if [ -d "$ROOT/golden-path/skeletons/skeleton-nodejs-golden-path/chart" ] || [ -d "$ROOT/golden-path/skeletons/skeleton-quarkus-golden-path/chart" ]; then
+  echo "FAIL app skeletons must not contain embedded chart/ directory"
+  fail=1
+else
+  echo "OK  app skeletons separated from golden-path/app-deploy-chart"
+fi
 GWC="$(mktemp)"
 helm template gwc "$ROOT/charts/gateway-cert-lab" -f "$ROOT/charts/gateway-cert-lab/values.yaml" -f "$ROOT/charts/gateway-cert-lab/values-deploy.yaml" >"$GWC"
 need "$GWC" "kind: Gateway"
@@ -184,7 +217,7 @@ need "$HUB" "internal-plugin-vault-namespace-dynamic-0.1.0.tgz"
 need "$HUB" "EntityVaultNamespaceCard"
 need "$HUB" "includeTransitiveGroupOwnership: true"
 need "$HUB" "memberOf=cn=rhdh-users,ou=groups,dc=acme,dc=demo"
-need "$HUB" "(!(cn=rhdh-users))"
+need "$HUB" "cn=team-\\*-ro"
 need "$HUB" "conditionalPoliciesFile: /opt/app-root/src/rbac/rbac-conditional-policies.yaml"
 need "$HUB" "name: CHOKIDAR_USEPOLLING"
 need "$HUB" "mountPath: /opt/app-root/src/rbac"

@@ -1,7 +1,6 @@
-{{- if .Values.mesh.enabled }}
-# Gateway API north-south listener on the shared Istio ingress class.
-# Path: OpenShift Route → this Gateway → HTTPRoute → app Service.
-# TLS ends here (Terminate). Do not passthrough TLS to the Node process.
+{{- if and .Values.mesh.enabled .Values.mesh.gateway.create }}
+# Optional dedicated Gateway (disabled by default — standard deployments attach to
+# the platform-managed `shared-gw` in `mesh.gateway.namespace`).
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
@@ -16,10 +15,16 @@ metadata:
 spec:
   gatewayClassName: {{ .Values.mesh.gateway.className }}
   listeners:
-    - name: http
+    - name: https
       hostname: {{ include "app.meshHost" . | quote }}
-      port: 80
-      protocol: HTTP
+      port: 443
+      protocol: HTTPS
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: {{ include "app.tlsSecretName" . }}
+            namespace: {{ .Release.Namespace }}
       allowedRoutes:
         namespaces:
           from: Selector

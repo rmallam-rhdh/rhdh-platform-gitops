@@ -75,21 +75,6 @@ spec:
         }
       }
     }
-
-    stage('Helm lint') {
-      steps {
-        sh '''
-          set -euo pipefail
-          if command -v helm >/dev/null 2>&1; then
-            helm lint chart
-            helm template "${APP_NAME}" chart --namespace "${TARGET_NAMESPACE}" >/tmp/helm-render.yaml
-            echo "Helm render OK ($(wc -l < /tmp/helm-render.yaml) lines)"
-          else
-            echo "helm not on this agent — skip lint (chart still ships in the repo)"
-          fi
-        '''
-      }
-    }
   }
 
   post {

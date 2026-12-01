@@ -3,7 +3,21 @@ entries:
   idp-service-chart:
   - apiVersion: v2
     appVersion: 1.0.0
-    created: "2026-11-21T19:25:41.885479+11:00"
+    created: "2026-12-01T16:03:41.094035+11:00"
+    description: 'IDP Platform Engineering centrally managed base Helm chart for enterprise
+      microservices (Quarkus, Spring Boot, Node.js). Renders Deployment, Service,
+      ServiceAccount, Ambient Service Mesh path-based HTTPRoute attaching to a shared
+      Istio Gateway, team-owned Venafi Certificate + ReferenceGrant, optional OpenShift
+      passthrough Route, Waypoint Proxy, and STRICT mTLS AuthorizationPolicy. '
+    digest: 3b266ec93fc232e1f32bcb3e8e3158377c71e68e9da15fe3f195c90108d6c6b7
+    name: idp-service-chart
+    type: application
+    urls:
+    - https://raw.githubusercontent.com/rmallam-rhdh/rhdh-platform-gitops/main/charts/helm-repo/idp-service-chart-1.1.0.tgz
+    version: 1.1.0
+  - apiVersion: v2
+    appVersion: 1.0.0
+    created: "2026-12-01T16:03:41.093719+11:00"
     description: 'IDP Platform Engineering shared base Helm chart for all enterprise
       microservices (Quarkus, Spring Boot, Node.js). Renders standardized Deployment,
       Service, ServiceAccount, OpenShift Route, Ambient Service Mesh (Gateway API
@@ -15,4 +29,4 @@ entries:
     urls:
     - https://raw.githubusercontent.com/rmallam-rhdh/rhdh-platform-gitops/main/charts/helm-repo/idp-service-chart-1.0.0.tgz
     version: 1.0.0
-generated: "2026-11-21T19:25:41.885003+11:00"
+generated: "2026-12-01T16:03:41.092645+11:00"

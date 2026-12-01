@@ -1,0 +1,10 @@
+apiVersion: v2
+name: shared-mesh-gateway
+description: >
+  Centrally managed Platform Mesh Ingress Gateway chart. Deploys the shared Istio
+  Gateway (`shared-gw`) and one OpenShift `passthrough` Route per team/domain
+  hostname, terminating team-owned Venafi TLS Secrets cross-namespace via
+  ReferenceGrant (no F5 involvement, no wildcard certificates).
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

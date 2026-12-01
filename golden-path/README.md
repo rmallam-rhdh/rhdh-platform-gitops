@@ -4,15 +4,16 @@ All Golden Path Software Templates (`golden-path/templates/`) and application sk
 
 ---
 
-## 1. Self-Contained Golden Path Architecture
+## 1. 3-Repository Enterprise Golden Path Architecture
 
-| Directory / Chart | Purpose |
-| :--- | :--- |
-| `golden-path/templates/template-quarkus-golden-path.yaml` | End-to-end **Quarkus 3 / Java 21** Golden Path (`APPID`, `groupName`, Command Centre 6-tab + Overview Bento grid, Jenkins + SonarQube + Ambient Mesh Helm chart, and GitOps Dev Spaces namespace check/provisioning) |
-| `golden-path/templates/template-nodejs-golden-path.yaml` | End-to-end **Node.js 20** Golden Path (`APPID`, `groupName`, Command Centre 6-tab + Overview Bento grid, Jenkins + SonarQube + Ambient Mesh Helm chart, and GitOps Dev Spaces namespace check/provisioning) |
-| `golden-path/skeletons/skeleton-quarkus-golden-path/` | Self-contained Quarkus 3 / Java 21 source code, `pom.xml`, JUnit 5 tests, `openapi.yaml`, `Jenkinsfile`, `sonar-project.properties`, `devfile.yaml`, Ambient Mesh Helm `/chart`, TechDocs, and `catalog-info.yaml` |
-| `golden-path/skeletons/skeleton-nodejs-golden-path/` | Self-contained Node.js 20 source code, unit tests, `openapi.yaml`, `Jenkinsfile`, `sonar-project.properties`, `devfile.yaml`, Ambient Mesh Helm `/chart`, TechDocs, and `catalog-info.yaml` |
-| `charts/devspaces-user-namespaces/` | GitOps Helm chart reconciled by Argo CD (`devspaces-user-namespaces`) that provisions isolated per-user Dev Spaces namespaces (`${user}-devspaces-${random}`), `ResourceQuota`, `LimitRange`, `RoleBinding`, and `DevWorkspace` from `values.yaml` |
+Application code, application deployment manifests, and central platform charts are cleanly separated into **three distinct folders / Git repositories**:
+
+| Tier / Repository | Folder in This Repo | What It Owns |
+| :--- | :--- | :--- |
+| **1. App Code Skeletons** *(scaffolded to `<app>`)* | `golden-path/skeletons/skeleton-nodejs-golden-path/`<br>`golden-path/skeletons/skeleton-quarkus-golden-path/` | Pure application source code, unit tests, `openapi.yaml`, `Containerfile`, `Jenkinsfile`, `sonar-project.properties`, `devfile.yaml`, TechDocs, and `catalog-info.yaml` *(zero Helm chart files in the source repo)*. |
+| **2. App Deployment Chart** *(scaffolded to `<app>-deploy`)* | `golden-path/app-deploy-chart/` | Standalone GitOps deployment Helm chart consuming `idp-service-chart:1.1.0` (`values.yaml`, `values-edev.yaml`, `values-nprd.yaml`, `values-prd.yaml`). Owns **team Venafi `Certificate`**, **`ReferenceGrant`**, and **path-based `HTTPRoute` (`/<app>`)** attaching to `shared-gw`. |
+| **3. Centrally Managed Platform Charts** | `charts/idp-service-chart/`<br>`charts/shared-mesh-gateway/` | Platform-owned base workload/mesh chart (`idp-service-chart:1.1.0`) and central shared Istio `Gateway` (`shared-gw`) + OpenShift `passthrough` `Route` chart (`shared-mesh-gateway`). |
+| **RHDH Scaffolder Templates** | `golden-path/templates/template-nodejs-golden-path.yaml`<br>`golden-path/templates/template-quarkus-golden-path.yaml`<br>`golden-path/templates/template-bitbucket-dc-golden-path.yaml` | End-to-end RHDH Software Templates that scaffold both `<app>` and `<app>-deploy`, bind Argo CD to `<app>-deploy`, and provision Dev Spaces user namespaces via `charts/devspaces-user-namespaces/`. |
 
 ---
 

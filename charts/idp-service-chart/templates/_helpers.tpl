@@ -16,10 +16,20 @@ backstage.io/kubernetes-id: {{ include "app.name" . }}
 {{- end }}
 
 {{- define "app.meshHost" -}}
-{{- if .Values.mesh.host }}
+{{- if (.Values.mesh.httpRoute).host }}
+{{- .Values.mesh.httpRoute.host }}
+{{- else if .Values.mesh.host }}
 {{- .Values.mesh.host }}
 {{- else }}
-{{- printf "%s-%s.%s" (include "app.name" .) .Release.Namespace .Values.clusterBaseDomain }}
+{{- printf "%s.%s" .Release.Namespace .Values.clusterBaseDomain }}
+{{- end }}
+{{- end }}
+
+{{- define "app.tlsSecretName" -}}
+{{- if ((.Values.tls).certificate).secretName }}
+{{- .Values.tls.certificate.secretName }}
+{{- else }}
+{{- printf "%s-tls" .Release.Namespace }}
 {{- end }}
 {{- end }}
 

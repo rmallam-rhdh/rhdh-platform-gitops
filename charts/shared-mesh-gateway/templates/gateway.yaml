@@ -1,0 +1,30 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ .Values.gateway.name }}
+  namespace: {{ .Values.gatewayNamespace }}
+  annotations:
+    networking.istio.io/service-type: {{ .Values.gateway.serviceType | default "ClusterIP" }}
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  gatewayClassName: {{ .Values.gateway.className }}
+  listeners:
+    {{- range $h := .Values.hosts }}
+    - name: {{ $h.name }}-https
+      port: 443
+      protocol: HTTPS
+      hostname: {{ include "smgw.hostname" (dict "host" $h "root" $) | quote }}
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: {{ include "smgw.tlsSecretName" (dict "host" $h "root" $) }}
+            namespace: {{ $h.namespace }}
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $h.namespace }}
+    {{- end }}

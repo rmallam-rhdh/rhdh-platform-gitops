@@ -1,6 +1,13 @@
-{{- if .Values.mesh.enabled }}
-# Greenfield north-south routing (HLD: Gateway API HTTPRoute, no VirtualService).
-# Attaches to the ingress Gateway; backend is this app Service.
+{{- if and .Values.mesh.enabled (ne (((.Values.mesh).httpRoute).enabled | toString) "false") }}
+{{- $gwName := ternary (printf "%s-%s" (include "app.name" .) .Release.Namespace) .Values.mesh.gateway.name (default false .Values.mesh.gateway.create) }}
+{{- $pathPrefix := default "/" (((.Values.mesh).httpRoute).pathPrefix) }}
+{{- $rewritePrefix := default "" (((.Values.mesh).httpRoute).rewritePrefix) }}
+{{- $healthPath := default "/health" .Values.service.healthCheckPath }}
+{{- $reqTimeout := default "30s" (((.Values.mesh).httpRoute).requestTimeout) }}
+{{- $healthTimeout := default "5s" (((.Values.mesh).httpRoute).healthTimeout) }}
+# Path-based north-south routing attaching to the shared Istio Gateway.
+# OpenShift passthrough Route forwards SNI -> shared-gw:443 (TLS terminates at shared-gw),
+# and this HTTPRoute routes requests matching `pathPrefix` over HBONE STRICT mTLS to the pod.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -11,25 +18,69 @@ metadata:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   parentRefs:
-    - name: {{ include "app.name" . }}-{{ .Release.Namespace }}
+    - name: {{ $gwName }}
       namespace: {{ .Values.mesh.gateway.namespace }}
       group: gateway.networking.k8s.io
       kind: Gateway
+      {{- if .Values.mesh.gateway.sectionName }}
+      sectionName: {{ .Values.mesh.gateway.sectionName }}
+      {{- end }}
   hostnames:
     - {{ include "app.meshHost" . | quote }}
   rules:
+    {{- if eq $pathPrefix "/" }}
     - matches:
         - path:
             type: PathPrefix
-            value: /health
+            value: {{ $healthPath }}
       timeouts:
-        request: 5s
+        request: {{ $healthTimeout }}
       backendRefs:
         - name: {{ include "app.name" . }}
           port: {{ .Values.service.port }}
-    - timeouts:
-        request: 30s
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      timeouts:
+        request: {{ $reqTimeout }}
       backendRefs:
         - name: {{ include "app.name" . }}
           port: {{ .Values.service.port }}
+    {{- else }}
+    - matches:
+        - path:
+            type: PathPrefix
+            value: {{ printf "%s%s" (trimSuffix "/" $pathPrefix) $healthPath }}
+      {{- if $rewritePrefix }}
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: {{ $healthPath }}
+      {{- end }}
+      timeouts:
+        request: {{ $healthTimeout }}
+      backendRefs:
+        - name: {{ include "app.name" . }}
+          port: {{ .Values.service.port }}
+    - matches:
+        - path:
+            type: PathPrefix
+            value: {{ $pathPrefix }}
+      {{- if $rewritePrefix }}
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplacePrefixMatch
+              replacePrefixMatch: {{ $rewritePrefix }}
+      {{- end }}
+      timeouts:
+        request: {{ $reqTimeout }}
+      backendRefs:
+        - name: {{ include "app.name" . }}
+          port: {{ .Values.service.port }}
+    {{- end }}
 {{- end }}

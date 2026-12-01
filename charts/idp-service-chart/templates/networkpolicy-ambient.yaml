@@ -20,9 +20,11 @@ spec:
     - from:
         - ipBlock:
             cidr: 169.254.7.127/32
+{{- if .Values.mesh.gateway.create }}
 ---
-# Allows OpenShift Router (network.openshift.io/policy-group: ingress) and mesh namespaces
-# to reach the Gateway API envoy pod in {{ .Values.mesh.gateway.namespace }}.
+# Only created when `mesh.gateway.create: true` (dedicated per-app gateway).
+# In the standard shared-gateway model (`mesh.gateway.create: false`), the
+# Platform Team's `charts/shared-mesh-gateway` owns NetworkPolicies in `gw-ingress`.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -39,9 +41,8 @@ spec:
   ingress:
     - ports:
         - protocol: TCP
-          port: 80
-        - protocol: TCP
           port: 443
         - protocol: TCP
           port: 15021
+{{- end }}
 {{- end }}
