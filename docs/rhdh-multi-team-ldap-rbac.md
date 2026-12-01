@@ -77,8 +77,8 @@ catalog:
         groups:
           - dn: "OU=Groups,DC=corp,DC=example,DC=com"
             options:
-              # CHANGE 2A: Sync ONLY flat -ro and -rw AD groups (prevents loading all AD groups & avoids parent name collisions)
-              filter: "(&(objectClass=group)(|(cn=rhdh-*-ro)(cn=rhdh-*-rw)(cn=rhdh-platform-admins)))"
+              # CHANGE 2A: Sync ONLY RHDH-users + flat -ro and -rw AD groups (prevents loading all AD groups & avoids parent name collisions)
+              filter: "(&(objectClass=group)(|(cn=RHDH-users)(cn=rhdh-*-ro)(cn=rhdh-*-rw)(cn=rhdh-platform-admins)))"
               paged: true
               attributes: [distinguishedName, objectGUID, cn, description, member, memberOf]
 
@@ -230,10 +230,10 @@ catalog:
           - dn: "OU=Groups,DC=corp,DC=example,DC=com"
             options:
               scope: sub
-              # CRITICAL: Sync ONLY the flat -ro, -rw, and platform-admin AD groups!
+              # CRITICAL: Sync ONLY RHDH-users + the flat -ro, -rw, and platform-admin AD groups!
               # 1. Prevents loading thousands of unrelated corporate AD groups (fixes slow Catalog page loads).
               # 2. Excludes parent umbrella group names so AD never overwrites local umbrella-groups.yaml.
-              filter: "(&(objectClass=group)(|(cn=rhdh-*-ro)(cn=rhdh-*-rw)(cn=rhdh-platform-admins)))"
+              filter: "(&(objectClass=group)(|(cn=RHDH-users)(cn=rhdh-*-ro)(cn=rhdh-*-rw)(cn=rhdh-platform-admins)))"
               paged: true
               attributes:
                 - distinguishedName
@@ -396,6 +396,10 @@ p, role:default/team-editor, kubernetes.clusters.read, read, allow
 p, role:default/team-editor, kubernetes.resources.read, read, allow
 p, role:default/team-editor, argocd.view.read, read, allow
 
+# Portal-wide login group (gives every logged-in user baseline read discovery in Option 4A;
+# omit this single line if using Strict Team-Only Isolation Option 4B!)
+g, group:default/RHDH-users, role:default/team-viewer
+
 # Flat AD Read-Only team groups (auto-rendered from permission.teamGroups.readOnly)
 g, group:default/rhdh-payments-ro, role:default/team-viewer
 g, group:default/rhdh-retail-ro, role:default/team-viewer
@@ -405,6 +409,8 @@ g, group:default/rhdh-payments-rw, role:default/team-editor
 g, group:default/rhdh-retail-rw, role:default/team-editor
 ```
 
+> **Note on Case Sensitivity in `rbac-policies.csv`:** Casbin matches group entity refs **case-sensitively**. Match the exact capitalization of your AD group's `cn` (`group:default/RHDH-users` if `CN=RHDH-users` in AD, or `group:default/rhdh-users` if lowercase).
+
 ---
 
 ### Step 4: Configure `rbac-conditional-policies.yaml` (Set Once — Never Edited When New Teams Onboard)
@@ -412,7 +418,7 @@ g, group:default/rhdh-retail-rw, role:default/team-editor
 Choose between **InnerSource Discovery Mode** (everyone logging in discovers non-restricted APIs/Components; only owning team writes; teams can mark confidential items `platform.idp/visibility: restricted` — full details in **[Section 6](#6-innersource-discovery-mode-read-all-by-default-team-only-write--opt-in-team-restricted-visibility)**) or **Strict Team Isolation Mode** (teams only see their own items):
 
 #### Option 4A — InnerSource Discovery + Team-Only Write + Per-Item `restricted` Opt-In *(Recommended)*
-*(Include `(cn=RHDH-users)` in `ldapOrg`'s group filter and `g, group:default/rhdh-users, role:default/team-viewer` in `rbac-policies.csv` so all logged-in users inherit baseline read discovery.)*
+*(Include `(cn=RHDH-users)` in `ldapOrg`'s group filter and `g, group:default/RHDH-users, role:default/team-viewer` in `rbac-policies.csv` so all logged-in users inherit baseline read discovery.)*
 
 ```yaml
 ---
@@ -607,6 +613,7 @@ In a single GitOps Pull Request:
    permission:
      teamGroups:
        readOnly:
+         - RHDH-users         # <-- Portal-wide baseline read discovery (Option 4A)
          - rhdh-payments-ro
          - rhdh-retail-ro
          - rhdh-lending-ro   # <-- Added for Lending Read-Only
@@ -673,7 +680,7 @@ So that **every** authenticated user (including architects, product managers, or
    ```
 2. Add one role binding to `rbac-policies.csv` (or `permission.teamGroups.readOnly` in `values.yaml`):
    ```csv
-   g, group:default/rhdh-users, role:default/team-viewer
+   g, group:default/RHDH-users, role:default/team-viewer
    ```
 
 ### 6.2 Step 2 — Choose Your Visibility Mode in `rbac-conditional-policies.yaml`
