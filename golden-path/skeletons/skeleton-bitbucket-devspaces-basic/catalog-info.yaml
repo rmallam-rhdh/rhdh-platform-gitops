@@ -1,0 +1,21 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: ${{ values.appName }}
+  description: ${{ values.appDescription }}
+  annotations:
+    backstage.io/source-location: url:https://${{ values.bitbucketHost }}/projects/${{ values.bitbucketProject }}/repos/${{ values.appName }}/browse
+    backstage.io/kubernetes-id: ${{ values.appName }}
+    acme.io/devfile-path: devfile.yaml
+    acme.io/devspaces-url: ${{ values.devSpacesBaseUrl }}
+    acme.io/devspaces-namespace: ${{ values.workspaceNamespace }}
+    acme.io/devspaces-factory-url: ${{ values.devSpacesBaseUrl }}#https://${{ values.bitbucketHost }}/scm/${{ values.bitbucketProject | lower }}/${{ values.appName }}.git?new&devfilePath=devfile.yaml&namespace=${{ values.workspaceNamespace }}
+  tags:
+    - bitbucket
+    - devspaces
+    - nodejs
+    - basic-test
+spec:
+  type: service
+  lifecycle: experimental
+  owner: ${{ values.ownerGroup }}

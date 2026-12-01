@@ -11,3 +11,4 @@ spec:
     - ./templates/template-nodejs-golden-path.yaml
     - ./templates/template-start-feature-devspaces.yaml
     - ./templates/template-promote-to-prod.yaml
+    - ./templates/template-bitbucket-devspaces-basic.yaml

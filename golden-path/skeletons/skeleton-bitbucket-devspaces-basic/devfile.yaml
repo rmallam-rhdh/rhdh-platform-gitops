@@ -1,0 +1,48 @@
+schemaVersion: 2.2.2
+metadata:
+  name: ${{ values.appName }}
+  displayName: ${{ values.appName }}
+  description: ${{ values.appDescription }}
+  tags:
+    - UDI
+    - Node
+    - Bitbucket
+  attributes:
+    metadata.openshift.io/scopes: ['devspaces']
+
+components:
+  - name: tools
+    container:
+      image: registry.redhat.io/devspaces/udi-rhel9:3.30
+      memoryLimit: 2Gi
+      memoryRequest: 512Mi
+      cpuLimit: "2"
+      cpuRequest: 250m
+      mountSources: true
+      sourceMapping: /projects
+      env:
+        - name: PORT
+          value: "${{ values.port }}"
+      endpoints:
+        - name: http-app
+          targetPort: ${{ values.port }}
+          exposure: public
+          protocol: https
+
+commands:
+  - id: run
+    exec:
+      component: tools
+      workingDir: ${PROJECTS_ROOT}/${{ values.appName }}
+      commandLine: npm start
+      group:
+        kind: run
+        isDefault: true
+  - id: test
+    exec:
+      component: tools
+      workingDir: ${PROJECTS_ROOT}/${{ values.appName }}
+      commandLine: npm test
+      group:
+        kind: test
+        isDefault: true

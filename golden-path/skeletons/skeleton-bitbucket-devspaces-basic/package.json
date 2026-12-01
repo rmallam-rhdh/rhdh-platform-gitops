@@ -1,0 +1,10 @@
+{
+  "name": "${{ values.appName }}",
+  "version": "1.0.0",
+  "description": "${{ values.appDescription }}",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node -e \"console.log('Basic test passed for ${{ values.appName }}')\""
+  }
+}
