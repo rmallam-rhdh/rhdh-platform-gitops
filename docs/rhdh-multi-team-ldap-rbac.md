@@ -2,9 +2,9 @@
 
 This guide documents the production-grade multi-team onboarding and Role-Based Access Control (RBAC) architecture for Red Hat Developer Hub (RHDH 1.10 / Backstage 1.49.4) in enterprise environments where **Active Directory / LDAP does NOT support nested groups (100% flat AD groups)**.
 
-It answers three core enterprise questions:
+It answers four core enterprise questions:
 1. **100% Flat Active Directory + Local RHDH Umbrella Groups:** How to keep every Active Directory group completely flat (users only, zero AD group nesting) while using a single local RHDH Catalog YAML file (`umbrella-groups.yaml`) to group each team's `-ro` and `-rw` AD groups under a parent team `Group` entity in RHDH.
-2. **Per-Team Read-Only (`-ro`) & Read-Write (`-rw`) Catalog Isolation with Only 2 Global Roles:** How to restrict each team to see **only their own catalog entities** (plus shared platform `Template`, `User`, and `Group` entities) using just 2 reusable roles (`role:default/team-viewer` and `role:default/team-editor`).
+2. **Flexible Catalog Visibility (InnerSource Read-All vs. Team-Restricted Read) with Only 2 Global Roles:** How to either let **everyone logging in discover APIs/Components** (with write restricted strictly to the owning team and per-item `platform.idp/visibility: restricted` opt-in for confidential items) **or** enforce **strict per-team read isolation** using just 2 reusable roles (`role:default/team-viewer` and `role:default/team-editor`) — see **[Step 4](#step-4-configure-rbac-conditional-policiesyaml-set-once--never-edited-when-new-teams-onboard)** and **[Section 6](#6-innersource-discovery-mode-read-all-by-default-team-only-write--opt-in-team-restricted-visibility)**.
 3. **Exact Delta From the Previous Nested-LDAP Design & Repeatable Team Onboarding:** What changes from the nested-AD setup and the exact 3-step workflow when a new application team onboards.
 
 ---
@@ -408,6 +408,74 @@ g, group:default/rhdh-retail-rw, role:default/team-editor
 ---
 
 ### Step 4: Configure `rbac-conditional-policies.yaml` (Set Once — Never Edited When New Teams Onboard)
+
+Choose between **InnerSource Discovery Mode** (everyone logging in discovers non-restricted APIs/Components; only owning team writes; teams can mark confidential items `platform.idp/visibility: restricted` — full details in **[Section 6](#6-innersource-discovery-mode-read-all-by-default-team-only-write--opt-in-team-restricted-visibility)**) or **Strict Team Isolation Mode** (teams only see their own items):
+
+#### Option 4A — InnerSource Discovery + Team-Only Write + Per-Item `restricted` Opt-In *(Recommended)*
+*(Include `(cn=RHDH-users)` in `ldapOrg`'s group filter and `g, group:default/rhdh-users, role:default/team-viewer` in `rbac-policies.csv` so all logged-in users inherit baseline read discovery.)*
+
+```yaml
+---
+# 1. Team Viewer (and RHDH-users): Read ALL items UNLESS marked `platform.idp/visibility: restricted`
+#    (Restricted items remain readable ONLY by their owning team's -ro & -rw groups via IS_ENTITY_OWNER)
+result: CONDITIONAL
+roleEntityRef: role:default/team-viewer
+pluginId: catalog
+resourceType: catalog-entity
+permissionMapping:
+  - read
+conditions:
+  anyOf:
+    - resourceType: catalog-entity
+      rule: IS_ENTITY_OWNER
+      params:
+        claims:
+          - $ownerRefs
+    - not:
+        resourceType: catalog-entity
+        rule: HAS_ANNOTATION
+        params:
+          annotation: platform.idp/visibility
+          value: restricted
+---
+# 2. Team Editor (Read): Same read visibility as Team Viewer
+result: CONDITIONAL
+roleEntityRef: role:default/team-editor
+pluginId: catalog
+resourceType: catalog-entity
+permissionMapping:
+  - read
+conditions:
+  anyOf:
+    - resourceType: catalog-entity
+      rule: IS_ENTITY_OWNER
+      params:
+        claims:
+          - $ownerRefs
+    - not:
+        resourceType: catalog-entity
+        rule: HAS_ANNOTATION
+        params:
+          annotation: platform.idp/visibility
+          value: restricted
+---
+# 3. Team Editor (Write): Update/Refresh & Delete/Unregister ONLY on own team's entities
+result: CONDITIONAL
+roleEntityRef: role:default/team-editor
+pluginId: catalog
+resourceType: catalog-entity
+permissionMapping:
+  - update
+  - delete
+conditions:
+  resourceType: catalog-entity
+  rule: IS_ENTITY_OWNER
+  params:
+    claims:
+      - $ownerRefs
+```
+
+#### Option 4B — Strict Team-Only Read Isolation Mode *(Every Component & API Hidden From Other Teams)*
 
 ```yaml
 ---
