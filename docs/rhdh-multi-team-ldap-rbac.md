@@ -586,3 +586,156 @@ In RHDH 1.10 (`@backstage-community/plugin-rbac`), **an unconditional `ALLOW` ru
 2. **Unconditional `catalog-entity` Line in `rbac-policies.csv`:** Confirm `rbac-policies.csv` does **NOT** contain `p, role:default/team-viewer, catalog-entity, read, allow` (or `team-editor`). Static CSV `allow` rules bypass `rbac-conditional-policies.yaml`.
 3. **User Not Logged Out / Re-Logged In After Group Sync:** Because `$ownerRefs` (`ent` array) is minted inside the user's Backstage JWT **at sign-in time**, click **Settings → Sign Out** and sign back in after `umbrella-groups.yaml` is ingested so your JWT includes `group:default/rhdh-payments`.
 4. **Stale Policy in PostgreSQL (`casbin_rule` table):** Check **Administration → RBAC → `team-viewer`** in the RHDH UI to confirm `catalog-entity` is marked as **Conditional** (not a static rule from an older CSV load).
+
+---
+
+## 6. InnerSource Discovery Mode: Read-All by Default, Team-Only Write & Opt-In Team-Restricted Visibility
+
+By default, Section 3 isolates **all** `Component` and `API` entities strictly to their owning team. In many enterprises, you want **everyone logging in to RHDH** to discover shared catalog items (such as `API`s, `System`s, and `Component`s) while still enforcing:
+1. **Write (`update` / `delete`) restricted strictly to the owning team's `-rw` group**, AND
+2. **Team-only `read` isolation whenever required** (either per-entity via an annotation or globally by entity `kind`).
+
+> **CRITICAL RULE STILL APPLIES:** Even in Read-All discovery mode, **never** add static `p, role:default/team-viewer, catalog-entity, read, allow` to `rbac-policies.csv` — static CSV `allow` rules cannot be overridden for restricted/private team items! Keep all `catalog-entity` rules inside `rbac-conditional-policies.yaml`.
+
+### 6.1 Step 1 — Allow All Logged-In Portal Users (`RHDH-users`) to Inherit `team-viewer`
+So that **every** authenticated user (including architects, product managers, or new joiners in `CN=RHDH-users` who are not yet in a team `-ro`/`-rw` group) can browse public catalog items:
+1. Include `(cn=RHDH-users)` in `ldapOrg`'s group filter in `app-config.yaml`:
+   ```yaml
+   filter: "(&(objectClass=group)(|(cn=RHDH-users)(cn=rhdh-*-ro)(cn=rhdh-*-rw)(cn=rhdh-platform-admins)))"
+   ```
+2. Add one role binding to `rbac-policies.csv` (or `permission.teamGroups.readOnly` in `values.yaml`):
+   ```csv
+   g, group:default/rhdh-users, role:default/team-viewer
+   ```
+
+### 6.2 Step 2 — Choose Your Visibility Mode in `rbac-conditional-policies.yaml`
+
+Because `policyFileReload: true` is enabled, swapping between Mode A, Mode B, and strict team isolation hot-reloads in place with **zero pod restarts**.
+
+#### Mode A (Recommended): Open Catalog Discovery + Team-Only Write + Per-Item `restricted` Opt-In
+Every logged-in user can read all `API`, `Component`, `System`, `Domain`, `Resource`, `Template`, `User`, and `Group` entities **unless** the owning team marks an entity `platform.idp/visibility: restricted` in `catalog-info.yaml` (which immediately makes that item **readable only by its owning team's `-ro` and `-rw` groups**):
+
+```yaml
+---
+# 1. Team Viewer (and all RHDH-users):
+#    - Reads ALL non-restricted catalog items across the org (APIs, Components, Systems, Templates)
+#    - Reads `restricted` items ONLY if the user belongs to the owning team ($ownerRefs)
+result: CONDITIONAL
+roleEntityRef: role:default/team-viewer
+pluginId: catalog
+resourceType: catalog-entity
+permissionMapping:
+  - read
+conditions:
+  anyOf:
+    - resourceType: catalog-entity
+      rule: IS_ENTITY_OWNER
+      params:
+        claims:
+          - $ownerRefs
+    - not:
+        resourceType: catalog-entity
+        rule: HAS_ANNOTATION
+        params:
+          annotation: platform.idp/visibility
+          value: restricted
+---
+# 2. Team Editor (Read): Same read visibility as Team Viewer
+result: CONDITIONAL
+roleEntityRef: role:default/team-editor
+pluginId: catalog
+resourceType: catalog-entity
+permissionMapping:
+  - read
+conditions:
+  anyOf:
+    - resourceType: catalog-entity
+      rule: IS_ENTITY_OWNER
+      params:
+        claims:
+          - $ownerRefs
+    - not:
+        resourceType: catalog-entity
+        rule: HAS_ANNOTATION
+        params:
+          annotation: platform.idp/visibility
+          value: restricted
+---
+# 3. Team Editor (Write): Update/Refresh & Delete/Unregister ONLY on own team's entities!
+result: CONDITIONAL
+roleEntityRef: role:default/team-editor
+pluginId: catalog
+resourceType: catalog-entity
+permissionMapping:
+  - update
+  - delete
+conditions:
+  resourceType: catalog-entity
+  rule: IS_ENTITY_OWNER
+  params:
+    claims:
+      - $ownerRefs
+```
+
+**How a team locks any specific `Component` or `API` to team-only read under Mode A:**
+Add one annotation in that repo's `catalog-info.yaml`:
+```yaml
+apiVersion: backstage.io/v1alpha1
+kind: Component # (or kind: API)
+metadata:
+  name: payments-fraud-engine
+  annotations:
+    # Hides this entity from everyone outside `group:default/rhdh-payments` (-ro & -rw)
+    platform.idp/visibility: restricted
+spec:
+  type: service
+  lifecycle: production
+  owner: group:default/rhdh-payments
+```
+
+#### Mode B (Alternative): Team-Private `Component`s by Default + Org-Wide `API` Discovery (`public` Opt-In)
+If you want **`Component`s to remain read-only to their owning team by default**, while **all `API`s, `System`s, and `Domain`s are discoverable by everyone** (and teams can opt individual Components into org-wide visibility with `platform.idp/visibility: public`):
+
+```yaml
+---
+result: CONDITIONAL
+roleEntityRef: role:default/team-viewer # (apply the exact same block to role:default/team-editor `read`)
+pluginId: catalog
+resourceType: catalog-entity
+permissionMapping:
+  - read
+conditions:
+  anyOf:
+    # 1. Own team always sees all of its own Components, APIs, and Resources
+    - resourceType: catalog-entity
+      rule: IS_ENTITY_OWNER
+      params:
+        claims:
+          - $ownerRefs
+    # 2. Everyone logging in can discover APIs, Systems, Domains, Templates, Users, and Groups
+    - resourceType: catalog-entity
+      rule: IS_ENTITY_KIND
+      params:
+        kinds:
+          - API
+          - System
+          - Domain
+          - Template
+          - User
+          - Group
+    # 3. Teams can opt any Component into org-wide read by adding `platform.idp/visibility: public`
+    - resourceType: catalog-entity
+      rule: HAS_ANNOTATION
+      params:
+        annotation: platform.idp/visibility
+        value: public
+```
+
+### 6.3 Effective Access Matrix (Mode A)
+
+| User Persona | Normal `API` / `Component` *(no annotation)* | Restricted `API` / `Component` *(`platform.idp/visibility: restricted`, `owner: rhdh-payments`)* | Golden Path `Template`s |
+| :--- | :--- | :--- | :--- |
+| **General User** (`RHDH-users` only) | **Read** | Hidden | View only |
+| **Other Team (`rhdh-retail-ro` / `-rw`)** | **Read** *(cannot edit/delete)* | Hidden | View (`-ro`) / Execute (`-rw`) |
+| **Owning Team Viewer (`rhdh-payments-ro`)** | **Read** *(cannot edit/delete)* | **Read** *(cannot edit/delete)* | View only |
+| **Owning Team Editor (`rhdh-payments-rw`)** | **Read + Write (`update`/`delete`)** | **Read + Write (`update`/`delete`)** | Execute / Scaffold |
