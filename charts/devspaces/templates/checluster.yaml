@@ -15,6 +15,10 @@ spec:
     cheServer:
       debug: {{ .Values.components.cheServer.debug }}
       logLevel: {{ .Values.components.cheServer.logLevel | quote }}
+      {{- with .Values.components.cheServer.extraProperties }}
+      extraProperties:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
     dashboard:
       logLevel: {{ .Values.components.dashboard.logLevel | quote }}
       {{- with .Values.components.dashboard.headerMessage }}

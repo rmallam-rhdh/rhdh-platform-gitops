@@ -88,6 +88,10 @@ components:
   cheServer:
     debug: false
     logLevel: INFO
+    # Workaround for Dev Spaces 3.31.x where autoProvision: false alone can still
+    # leave CHE_INFRA_KUBERNETES_NAMESPACE_CREATION__ALLOWED="true" in cm/che.
+    extraProperties:
+      CHE_INFRA_KUBERNETES_NAMESPACE_CREATION__ALLOWED: "false"
   dashboard:
     logLevel: ERROR
     headerMessage:
