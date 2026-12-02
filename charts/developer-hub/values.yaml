@@ -546,6 +546,10 @@ plugins:
     baseUrl: "${APIC_BASE_URL}"
     schedule: "0 * * * *"
 
+  insight:
+    enabled: true
+    package: ./dynamic-plugins/dist/backstage-community-plugin-analytics-provider-segment
+
   apiDocs:
     enabled: true
     package: ./dynamic-plugins/dist/backstage-plugin-api-docs
