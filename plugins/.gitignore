@@ -1,6 +1,8 @@
 node_modules/
 dist-types/
-.yarn/*
-!.yarn/plugins
+.yarn/
+yarn.lock
 bitbucket-server-scmauth/dist/
 bitbucket-server-scmauth/dist-dynamic/
+scaffolder-backend-module-servicenow-cmdb/dist/
+scaffolder-backend-module-servicenow-cmdb/dist-dynamic/

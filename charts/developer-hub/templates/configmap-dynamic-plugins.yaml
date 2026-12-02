@@ -194,6 +194,14 @@ data:
         disabled: false
       {{- end }}
 
+      {{- if and .Values.plugins.servicenowCmdb .Values.plugins.servicenowCmdb.enabled }}
+      - package: {{ .Values.plugins.servicenowCmdb.package | quote }}
+        {{- if and .Values.plugins.servicenowCmdb.integrity (not (hasPrefix "oci://" .Values.plugins.servicenowCmdb.package)) }}
+        integrity: {{ .Values.plugins.servicenowCmdb.integrity | quote }}
+        {{- end }}
+        disabled: false
+      {{- end }}
+
       - package: {{ .Values.plugins.servicenow.scaffolderPackage | quote }}
         disabled: {{ not .Values.plugins.servicenow.enabled }}
         pluginConfig:
@@ -332,6 +340,7 @@ data:
       {{- if .Values.plugins.insight.enabled }}
       - package: {{ .Values.plugins.insight.package | quote }}
         disabled: false
+      {{- end }}
 
       {{- if .Values.plugins.apiDocs.enabled }}
       - package: {{ .Values.plugins.apiDocs.package | quote }}

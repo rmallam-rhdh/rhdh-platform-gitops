@@ -335,6 +335,54 @@ data:
         role: {{ .Values.plugins.vaultNamespace.kubernetesAuth.role | quote }}
         authPath: {{ .Values.plugins.vaultNamespace.kubernetesAuth.authPath | default "kubernetes" | quote }}
     {{- end }}
+    {{- if and .Values.plugins.servicenowCmdb .Values.plugins.servicenowCmdb.enabled }}
+    servicenowCmdb:
+      baseUrl: {{ .Values.plugins.servicenowCmdb.baseUrl | quote }}
+      timeoutMs: {{ .Values.plugins.servicenowCmdb.timeoutMs | default 30000 }}
+      token:
+        path: {{ .Values.plugins.servicenowCmdb.token.path | default "/oauth_token.do" | quote }}
+        method: {{ .Values.plugins.servicenowCmdb.token.method | default "POST" | quote }}
+        authMode: {{ .Values.plugins.servicenowCmdb.token.authMode | default "oauth-password" | quote }}
+        contentType: {{ .Values.plugins.servicenowCmdb.token.contentType | default "form" | quote }}
+        {{- if .Values.plugins.servicenowCmdb.token.clientId }}
+        clientId: {{ .Values.plugins.servicenowCmdb.token.clientId | quote }}
+        {{- end }}
+        {{- if .Values.plugins.servicenowCmdb.token.clientSecret }}
+        clientSecret: {{ .Values.plugins.servicenowCmdb.token.clientSecret | quote }}
+        {{- end }}
+        {{- if .Values.plugins.servicenowCmdb.token.username }}
+        username: {{ .Values.plugins.servicenowCmdb.token.username | quote }}
+        {{- end }}
+        {{- if .Values.plugins.servicenowCmdb.token.password }}
+        password: {{ .Values.plugins.servicenowCmdb.token.password | quote }}
+        {{- end }}
+        {{- if .Values.plugins.servicenowCmdb.token.scope }}
+        scope: {{ .Values.plugins.servicenowCmdb.token.scope | quote }}
+        {{- end }}
+        {{- if .Values.plugins.servicenowCmdb.token.headers }}
+        headers:
+{{ .Values.plugins.servicenowCmdb.token.headers | toYaml | nindent 10 }}
+        {{- end }}
+        {{- if .Values.plugins.servicenowCmdb.token.body }}
+        body:
+{{ .Values.plugins.servicenowCmdb.token.body | toYaml | nindent 10 }}
+        {{- end }}
+        tokenField: {{ .Values.plugins.servicenowCmdb.token.tokenField | default "access_token" | quote }}
+        cacheToken: {{ .Values.plugins.servicenowCmdb.token.cacheToken | default false }}
+        expiryField: {{ .Values.plugins.servicenowCmdb.token.expiryField | default "expires_in" | quote }}
+      publish:
+        path: {{ .Values.plugins.servicenowCmdb.publish.path | quote }}
+        method: {{ .Values.plugins.servicenowCmdb.publish.method | default "POST" | quote }}
+        authHeaderName: {{ .Values.plugins.servicenowCmdb.publish.authHeaderName | default "Authorization" | quote }}
+        authHeaderPrefix: {{ .Values.plugins.servicenowCmdb.publish.authHeaderPrefix | default "Bearer " | quote }}
+        {{- if .Values.plugins.servicenowCmdb.publish.headers }}
+        headers:
+{{ .Values.plugins.servicenowCmdb.publish.headers | toYaml | nindent 10 }}
+        {{- end }}
+        {{- if .Values.plugins.servicenowCmdb.publish.entityIdField }}
+        entityIdField: {{ .Values.plugins.servicenowCmdb.publish.entityIdField | quote }}
+        {{- end }}
+    {{- end }}
     proxy:
       endpoints:
         {{- if .Values.plugins.snyk.enabled }}

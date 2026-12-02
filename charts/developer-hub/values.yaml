@@ -507,6 +507,39 @@ plugins:
     username: "${SERVICENOW_USERNAME}"
     password: "${SERVICENOW_PASSWORD}"
 
+  servicenowCmdb:
+    # Custom two-step Scaffolder backend module (`action: servicenow:cmdb:publish`):
+    # Step 1 exchanges server-side creds for an API token; Step 2 publishes entity to custom endpoint.
+    enabled: false
+    package: https://raw.githubusercontent.com/rmallam-rhdh/rhdh-platform-gitops/main/plugins/dist/internal-plugin-scaffolder-backend-module-servicenow-cmdb-dynamic-0.1.0.tgz
+    integrity: sha512-FzWTz+4aNOjwmAG20N77MVnw01v/XHa0sCEd/0GyanWsqEGlPQYtjiCfXNMs/uTjtQ4KlmtecZOc8oxkA+n9wQ==
+    baseUrl: "${SERVICENOW_BASE_URL}"
+    timeoutMs: 30000
+    token:
+      path: /oauth_token.do
+      method: POST
+      # oauth-password | client-credentials | basic | custom
+      authMode: oauth-password
+      # form | json | none
+      contentType: form
+      clientId: ""
+      clientSecret: ""
+      username: "${SERVICENOW_USERNAME}"
+      password: "${SERVICENOW_PASSWORD}"
+      scope: ""
+      headers: {}
+      body: {}
+      tokenField: access_token
+      cacheToken: true
+      expiryField: expires_in
+    publish:
+      path: /api/x_acme/cmdb/publish
+      method: POST
+      authHeaderName: Authorization
+      authHeaderPrefix: "Bearer "
+      headers: {}
+      entityIdField: result.sys_id
+
   kiali:
     enabled: true
     frontendPackage: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-community-plugin-kiali:bs_1.49.4__1.50.2

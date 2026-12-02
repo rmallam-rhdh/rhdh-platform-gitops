@@ -5,6 +5,7 @@ This directory contains the TypeScript source workspace, pre-exported assets, an
 | Plugin | Source Location | Exported Artifact (`plugins/dist/`) | Purpose |
 | :--- | :--- | :--- | :--- |
 | **`@internal/plugin-bitbucket-server-scmauth`** | [`plugins/bitbucket-server-scmauth/`](./bitbucket-server-scmauth/) *(Full TypeScript `src/`, `config.d.ts`, Jest unit tests)* | `internal-plugin-bitbucket-server-scmauth-dynamic-0.1.0.tgz` | Registers `integrations.bitbucketServer` Data Center hosts in `scmAuthApiRef` (`ScmAuth.forBitbucketServer`) alongside GitHub/GitLab/Azure/Bitbucket Cloud so Scaffolder `RepoUrlPicker` triggers per-user Bitbucket DC OAuth 2.0 popups. See [`docs/rhdh-bitbucket-datacenter-oauth-golden-path.md`](../docs/rhdh-bitbucket-datacenter-oauth-golden-path.md). |
+| **`@internal/plugin-scaffolder-backend-module-servicenow-cmdb`** | [`plugins/scaffolder-backend-module-servicenow-cmdb/`](./scaffolder-backend-module-servicenow-cmdb/) *(Full TypeScript `src/`, `config.d.ts`, Jest unit tests)* | `internal-plugin-scaffolder-backend-module-servicenow-cmdb-dynamic-0.1.0.tgz` | Registers Scaffolder action `servicenow:cmdb:publish` for **two-step** ServiceNow CMDB publishing: exchanges server-side credentials (`rhdh-secrets`) for a short-lived token in memory (OAuth `/oauth_token.do`, Basic Auth, or arbitrary custom JSON/form body) and publishes the entity payload without leaking tokens into Scaffolder task outputs. See [`docs/rhdh-servicenow-http-request-scaffolding.md`](../docs/rhdh-servicenow-http-request-scaffolding.md). |
 | **Enterprise Vault Namespace Fork (`@backstage-community/plugin-vault@0.19.0`)** | Standalone fork guide: [`docs/vault-plugin-bitbucket-fork-guide.md`](../docs/vault-plugin-bitbucket-fork-guide.md) *(Lab reference bundles in `vault-namespace*`)* | `internal-plugin-vault-namespace-dynamic-0.1.0.tgz`, `internal-plugin-vault-namespace-backend-dynamic-0.1.0.tgz` | Adds HashiCorp Vault Enterprise `X-Vault-Namespace` multi-tenancy, Pod ServiceAccount Kubernetes Auth JWT caching, and RHDH `PermissionsService` + `vault.io/allowed-principals` RBAC enforcement. |
 
 ---
@@ -24,11 +25,15 @@ yarn tsc
 yarn test
 yarn build:all
 
-# 2. Export RHDH 1.10 dynamic frontend plugin (generates dist-dynamic/ + dist-scalprum/)
+# 2. Export RHDH 1.10 dynamic plugins
 yarn export:scmauth
+yarn export:servicenow-cmdb
 
 # 3A. Package as OCI image (recommended alongside Snyk / DX):
-cd bitbucket-server-scmauth
+cd scaffolder-backend-module-servicenow-cmdb
+npx @red-hat-developer-hub/cli@1.10.8 plugin package \
+  --tag quay.apps.example.com/rhdh/plugin-scaffolder-servicenow-cmdb:0.1.0
+cd ../bitbucket-server-scmauth
 npx @red-hat-developer-hub/cli@1.10.8 plugin package \
   --tag quay.apps.example.com/rhdh/plugin-bitbucket-server-scmauth:0.1.0
 

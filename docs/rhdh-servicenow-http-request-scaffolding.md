@@ -1,163 +1,124 @@
-# RHDH 1.10: Calling Custom ServiceNow CMDB HTTP Endpoints from Golden Path Scaffolder Templates
+# RHDH 1.10: Calling Custom ServiceNow CMDB Endpoints from Golden Path Scaffolder Templates
 
-## 1. Overview & Security Architecture
+## 1. Overview: Choosing Between Two-Step Token Exchange vs. Single-Step Proxy
 
-When a Golden Path Software Template needs to register a newly scaffolded component in a **custom ServiceNow CMDB REST endpoint** (outside the standard ServiceNow Table API), do **not** put shared ServiceNow API keys or service-account credentials into Scaffolder `secrets` (`${{ secrets.* }}`).
+When a Golden Path Software Template registers a newly scaffolded component in a **custom ServiceNow CMDB REST endpoint** (outside the standard ServiceNow Table API), never place shared ServiceNow service-account credentials into Scaffolder `secrets` (`${{ secrets.* }}`).
 
-<table>
-  <thead>
-    <tr>
-      <th>Credential Pattern</th>
-      <th>When to Use</th>
-      <th>Why</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><strong>Server-Side Backend Proxy (<code>proxy.endpoints</code>) + <code>rhdh-secrets</code> (Recommended for ServiceNow CMDB)</strong></td>
-      <td>Shared service-account API keys, Bearer tokens, or Basic Auth for backend systems (ServiceNow, Jira, SonarQube, Artifactory).</td>
-      <td>RHDH reads <code>${SERVICENOW_*}</code> from Kubernetes <code>Secret/rhdh-secrets</code> (Vault/ESO) and injects the auth header strictly server-side. Neither the browser, the template YAML, nor Scaffolder task logs ever see the secret.</td>
-    </tr>
-    <tr>
-      <td><strong>Scaffolder <code>secrets</code> (<code>${{ secrets.USER_OAUTH_TOKEN }}</code>)</strong></td>
-      <td>Interactive <strong>per-user</strong> credentials (e.g. Bitbucket Data Center OAuth 2.0 popup via <code>RepoUrlPicker</code>).</td>
-      <td>Scoped to a single developer's browser session and single task run. Never use for shared admin/CMDB integration keys.</td>
-    </tr>
-  </tbody>
-</table>
+Choose between the two server-side patterns below based on how your ServiceNow endpoint authenticates:
 
-*(Note: If you are calling the standard ServiceNow Table API instead of a custom scripted REST endpoint, the official `backstage-community-plugin-scaffolder-backend-module-servicenow` plugin provides `action: servicenow:now:table:createRecord`, which also reads `servicenow.baseUrl`, `servicenow.username`, and `servicenow.password` directly from server-side config with no template secrets required).*
+| Pattern | When to Use | Why |
+| :--- | :--- | :--- |
+| **Option 1 (Recommended for Two-Step Auth): `@internal/plugin-scaffolder-backend-module-servicenow-cmdb` (`action: servicenow:cmdb:publish`)** | ServiceNow requires a **two-step flow** — Step 1 exchanges credentials (form-urlencoded `/oauth_token.do`, JSON body, or Basic Auth) for a short-lived token, and Step 2 uses that token to publish the entity. | Executes Step 1 + Step 2 **in backend memory** inside the RHDH pod using `Secret/rhdh-secrets`. Supports POST body credentials, optional token caching, and **never** writes the short-lived token into Scaffolder task outputs or PostgreSQL. |
+| **Option 2 (Single-Step Static Auth): `http:backstage:request` + `proxy.endpoints`** | ServiceNow accepts a **single static header** (`x-sn-apikey`, static `Basic`, or long-lived `Bearer`) directly on the publish call. | Zero custom plugin needed; `proxy.endpoints` injects the static header server-side. *(Do not use for two-step body-credential token flows because `proxy.endpoints` cannot inject body fields and `http:backstage:request` logs Step 1's response body in task outputs).* |
 
 ---
 
-## 2. Prerequisites: Enable the `http:backstage:request` Dynamic Plugin
+## 2. Option 1 (Two-Step Token + Publish): `servicenow:cmdb:publish` Dynamic Plugin
 
-Ensure the `roadiehq-scaffolder-backend-module-http-request` dynamic plugin is enabled in `dynamic-plugins.yaml` (`ConfigMap/dynamic-plugins-rhdh`):
+Source code, Jest unit tests, and the pre-built RHDH 1.10 dynamic tarball live in this repository:
+- **Source:** [`plugins/scaffolder-backend-module-servicenow-cmdb/`](../plugins/scaffolder-backend-module-servicenow-cmdb/)
+- **Packaged Tarball:** [`plugins/dist/internal-plugin-scaffolder-backend-module-servicenow-cmdb-dynamic-0.1.0.tgz`](../plugins/dist/internal-plugin-scaffolder-backend-module-servicenow-cmdb-dynamic-0.1.0.tgz)
 
+### Step 2.1: Enable `plugins.servicenowCmdb` in `charts/developer-hub` Values
+
+No TypeScript rebuild is required when adjusting the request/response format—simply select the matching `token` and `publish` values in your `values-*.yaml` file:
+
+#### Preset A: Standard ServiceNow OAuth (`/oauth_token.do` Form-Urlencoded → `Bearer <token>`)
 ```yaml
 plugins:
-  - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/roadiehq-scaffolder-backend-module-http-request:bs_1.49.4__2.0.1
-    disabled: false
+  servicenowCmdb:
+    enabled: true
+    baseUrl: "${SERVICENOW_BASE_URL}"
+    token:
+      path: /oauth_token.do
+      method: POST
+      authMode: oauth-password # or client-credentials
+      contentType: form
+      clientId: "${SERVICENOW_CLIENT_ID}"
+      clientSecret: "${SERVICENOW_CLIENT_SECRET}"
+      username: "${SERVICENOW_USERNAME}"
+      password: "${SERVICENOW_PASSWORD}"
+      tokenField: access_token
+      cacheToken: true
+      expiryField: expires_in
+    publish:
+      path: /api/x_acme/cmdb/publish
+      method: POST
+      authHeaderName: Authorization
+      authHeaderPrefix: "Bearer "
+      entityIdField: result.sys_id
 ```
 
-Verify that `http:backstage:request` is registered by opening `https://<rhdh-route-hostname>/create/actions` in RHDH.
-
----
-
-## 3. Step 1: Configure the Server-Side Proxy Endpoint in `app-config.yaml`
-
-Reuse the existing ServiceNow credentials already mounted into the RHDH pod from `Secret/rhdh-secrets` (Vault / External Secrets Operator). Add a dedicated proxy route under `proxy.endpoints:` in `app-config.yaml`:
-
+#### Preset B: Custom JSON Token Endpoint (`POST` JSON Body → Nested Token Field / Custom Header)
 ```yaml
-proxy:
-  endpoints:
-    /servicenow-cmdb:
-      target: ${SERVICENOW_BASE_URL}
-      changeOrigin: true
-      # Require an authenticated RHDH session / Scaffolder token to invoke this proxy
-      credentials: require
-      # Restrict to only the HTTP verbs required by your CMDB registration endpoint
-      allowedMethods: [GET, POST, PUT, PATCH]
+plugins:
+  servicenowCmdb:
+    enabled: true
+    baseUrl: "${SERVICENOW_BASE_URL}"
+    token:
+      path: /api/x_acme/auth/token
+      method: POST
+      authMode: custom
+      contentType: json
       headers:
         Accept: application/json
-        Content-Type: application/json
-        # Configure the exact authentication header expected by your custom ServiceNow endpoint:
-        # Option 1 (ServiceNow API Key header):
-        x-sn-apikey: ${SERVICENOW_API_KEY}
-        # Option 2 (OAuth / Bearer Access Token):
-        # Authorization: "Bearer ${SERVICENOW_ACCESS_TOKEN}"
-        # Option 3 (Basic Auth — base64 of username:password):
-        # Authorization: "Basic ${SERVICENOW_BASIC_AUTH_B64}"
+      body:
+        username: "${SERVICENOW_USERNAME}"
+        password: "${SERVICENOW_PASSWORD}"
+      # Supports dot-notation (e.g. result.token, data.access_token) or "$raw" for plain-text responses
+      tokenField: result.token
+      cacheToken: false
+    publish:
+      path: /api/x_acme/cmdb/publish
+      method: POST
+      # Use "Authorization" + "Bearer ", or a custom header + "none" for raw unprefixed token:
+      authHeaderName: Authorization
+      authHeaderPrefix: "Bearer "
+      entityIdField: result.sys_id
 ```
 
-### Security Best Practices for `proxy.endpoints`
-- **`credentials: require`**: Ensures unauthenticated requests to `/api/proxy/servicenow-cmdb` are rejected with `401`.
-- **Minimal `allowedMethods`**: Restrict to `[POST]` (or `[GET, POST]`) — omit `DELETE` unless explicitly required.
-- **No Secret Leakage**: `${SERVICENOW_*}` is substituted inside the RHDH backend container at startup and never exposed to users or template inputs.
+#### Preset C: Step 1 Basic Auth Header → Step 2 Bearer Token
+```yaml
+plugins:
+  servicenowCmdb:
+    enabled: true
+    baseUrl: "${SERVICENOW_BASE_URL}"
+    token:
+      path: /api/x_acme/auth/token
+      method: POST
+      authMode: basic
+      contentType: none
+      username: "${SERVICENOW_USERNAME}"
+      password: "${SERVICENOW_PASSWORD}"
+      tokenField: result.token
+    publish:
+      path: /api/x_acme/cmdb/publish
+      method: POST
+      authHeaderName: Authorization
+      authHeaderPrefix: "Bearer "
+      entityIdField: result.sys_id
+```
 
----
+### Step 2.2: Use `servicenow:cmdb:publish` in Your Golden Path `template.yaml`
 
-## 4. Step 2: How `servicenow.com/entity-id` Is Generated During Scaffolding
-
-Backstage does **not** automatically generate a random ServiceNow ID on its own, because `servicenow.com/entity-id` is the **correlation key** that the RHDH ServiceNow plugin uses to query ServiceNow (by default matching ServiceNow's `u_backstage_entity_id` column).
-
-During scaffolding, your template automatically guarantees that ServiceNow CMDB and `catalog-info.yaml` share the exact same ID using one of two patterns:
-
-<table>
-  <thead>
-    <tr>
-      <th>Pattern</th>
-      <th>How It Works</th>
-      <th>Best When</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><strong>Option A: Deterministic Backstage Entity ID (Recommended)</strong></td>
-      <td>The template constructs a deterministic ID (e.g. <code>component:default/${{ parameters.name }}</code>), sends it in the CMDB POST payload (<code>u_backstage_entity_id</code>), and stamps the exact same string into <code>catalog-info.yaml</code>.</td>
-      <td>Your custom ServiceNow CMDB endpoint accepts an external/Backstage ID field (<code>u_backstage_entity_id</code>) and stores it on the CI record.</td>
-    </tr>
-    <tr>
-      <td><strong>Option B: ServiceNow-Generated ID (<code>sys_id</code> / CI Number)</strong></td>
-      <td>The template runs the <code>http:backstage:request</code> CMDB registration step <strong>before</strong> <code>fetch:template</code>, reads the returned ID from <code>${{ steps['register-cmdb'].output.body.result.sys_id }}</code>, and stamps it into <code>catalog-info.yaml</code>.</td>
-      <td>ServiceNow CMDB is the system of record that generates the unique CI identifier (e.g. <code>sys_id</code> or <code>APP-12345</code>) upon creation.</td>
-    </tr>
-  </tbody>
-</table>
-
----
-
-## 5. Step 3: Call the Custom Endpoint in Your Golden Path `template.yaml`
-
-Run the CMDB registration step **before** `fetch:template` so the resulting ID is available to write into `catalog-info.yaml` before publishing the repository to Bitbucket:
+Run `servicenow:cmdb:publish` **before** `fetch:template` so `steps['register-cmdb'].output.entityId` is stamped directly into `catalog-info.yaml` (`servicenow.com/entity-id`):
 
 ```yaml
-apiVersion: scaffolder.backstage.io/v1beta3
-kind: Template
-metadata:
-  name: golden-path-with-servicenow-cmdb
-  title: Golden Path Service (With ServiceNow CMDB Registration)
-  description: Registers a new CI in a custom ServiceNow CMDB endpoint via RHDH backend proxy and stamps servicenow.com/entity-id into catalog-info.yaml
-spec:
-  owner: group:default/platform-team
-  type: service
-
-  parameters:
-    - title: Service Information
-      required:
-        - name
-        - owner
-      properties:
-        name:
-          title: Component Name
-          type: string
-        description:
-          title: Description
-          type: string
-        owner:
-          title: Owning Team
-          type: string
-          ui:field: OwnerPicker
-          ui:options:
-            catalogFilter:
-              kind: Group
-
   steps:
-    # 1. Call custom ServiceNow CMDB endpoint via the RHDH backend proxy (ZERO secrets in template!)
+    # 1. Two-step token exchange + custom ServiceNow CMDB publish (100% server-side in memory)
     - id: register-cmdb
-      name: Register Component in ServiceNow CMDB
-      action: http:backstage:request
+      name: Publish Entity to ServiceNow CMDB
+      action: servicenow:cmdb:publish
       input:
-        method: POST
-        # Maps to ${SERVICENOW_BASE_URL}/api/<custom-namespace>/cmdb/register
-        path: /proxy/servicenow-cmdb/api/<custom-namespace>/cmdb/register
-        headers:
-          Content-Type: application/json
-        body:
+        # Optional per-template overrides (omit to use app-config.yaml defaults):
+        # publishPath: /api/x_acme/cmdb/publish
+        # method: POST
+        # entityIdField: result.sys_id
+        fallbackEntityId: "component:default/${{ parameters.name }}"
+        payload:
           name: ${{ parameters.name }}
           description: ${{ parameters.description }}
           owner: ${{ parameters.owner }}
-          # Option A: send deterministic Backstage entity-id to ServiceNow
           u_backstage_entity_id: "component:default/${{ parameters.name }}"
 
     # 2. Render skeleton and stamp servicenow.com/entity-id into catalog-info.yaml
@@ -170,15 +131,60 @@ spec:
           name: ${{ parameters.name }}
           description: ${{ parameters.description }}
           owner: ${{ parameters.owner }}
-          # Option A (deterministic Backstage entity ID):
-          serviceNowEntityId: "component:default/${{ parameters.name }}"
-          # Option B (ServiceNow-generated ID returned in JSON response body):
-          # serviceNowEntityId: ${{ steps['register-cmdb'].output.body.result.sys_id }}
+          serviceNowEntityId: ${{ steps['register-cmdb'].output.entityId }}
 ```
 
-### Skeleton `catalog-info.yaml` Annotation
+---
 
-In `skeleton/catalog-info.yaml`, write the `serviceNowEntityId` value into `metadata.annotations`:
+## 3. Option 2 (Single-Step Static Header): `http:backstage:request` via `proxy.endpoints`
+
+If your ServiceNow endpoint accepts a **single static API key or Basic Auth header** without a preliminary token-exchange request:
+
+### Step 3.1: Enable `http:backstage:request` Dynamic Plugin
+```yaml
+plugins:
+  - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/roadiehq-scaffolder-backend-module-http-request:bs_1.49.4__2.0.1
+    disabled: false
+```
+
+### Step 3.2: Configure Server-Side Proxy Endpoint in `app-config.yaml`
+```yaml
+proxy:
+  endpoints:
+    /servicenow-cmdb:
+      target: ${SERVICENOW_BASE_URL}
+      changeOrigin: true
+      credentials: require
+      allowedMethods: [POST, PUT, PATCH]
+      headers:
+        Accept: application/json
+        Content-Type: application/json
+        x-sn-apikey: ${SERVICENOW_API_KEY}
+```
+
+### Step 3.3: Call via `http:backstage:request` in `template.yaml`
+```yaml
+  steps:
+    - id: register-cmdb
+      name: Register Component in ServiceNow CMDB
+      action: http:backstage:request
+      input:
+        method: POST
+        path: /proxy/servicenow-cmdb/api/x_acme/cmdb/register
+        headers:
+          Content-Type: application/json
+        body:
+          name: ${{ parameters.name }}
+          description: ${{ parameters.description }}
+          owner: ${{ parameters.owner }}
+          u_backstage_entity_id: "component:default/${{ parameters.name }}"
+```
+
+---
+
+## 4. Skeleton `catalog-info.yaml` Annotation
+
+In `skeleton/catalog-info.yaml`, write `serviceNowEntityId` into `metadata.annotations`:
 
 ```yaml
 apiVersion: backstage.io/v1alpha1
@@ -197,8 +203,8 @@ spec:
 
 ---
 
-## 6. Verification Checklist
+## 5. Verification Checklist
 
-1. **Confirm `http:backstage:request` is loaded**: Navigate to `https://<rhdh-route-hostname>/create/actions` and verify `http:backstage:request` appears in the actions list.
-2. **Confirm `proxy.endpoints['/servicenow-cmdb']` is active**: Check `backstage-backend` startup logs for `[proxy] /servicenow-cmdb -> https://...`.
-3. **Run the template and inspect `register-cmdb` step output**: Confirm HTTP `200`/`201` from your custom ServiceNow endpoint and verify the generated `catalog-info.yaml` in the new repository contains the matching `servicenow.com/entity-id` annotation.
+1. **Confirm the action is registered**: Open `https://<rhdh-route-hostname>/create/actions` and verify `servicenow:cmdb:publish` appears with its input/output schema.
+2. **Test with `plugins.servicenowCmdb.enabled: true`**: Render the chart (`helm template charts/developer-hub --set plugins.servicenowCmdb.enabled=true`) to verify both `dynamic-plugins.yaml` and `servicenowCmdb:` in `app-config.yaml`.
+3. **Run the template**: Confirm Step 1 + Step 2 succeed in the Scaffolder task logs (noting that neither credentials nor the Step 1 bearer token appear in task logs or task outputs) and verify `servicenow.com/entity-id` in the scaffolded `catalog-info.yaml`.

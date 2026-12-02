@@ -1,7 +1,8 @@
 {
   "extends": "@backstage/cli/config/tsconfig.json",
   "include": [
-    "bitbucket-server-scmauth/src"
+    "bitbucket-server-scmauth/src",
+    "scaffolder-backend-module-servicenow-cmdb/src"
   ],
   "exclude": [
     "node_modules"

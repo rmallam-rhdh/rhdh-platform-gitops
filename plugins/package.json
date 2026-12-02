@@ -10,11 +10,13 @@
     "build:all": "backstage-cli repo build --all",
     "clean": "backstage-cli repo clean",
     "test": "backstage-cli repo test --watchAll=false",
-    "export:scmauth": "yarn --cwd bitbucket-server-scmauth export-dynamic"
+    "export:scmauth": "yarn --cwd bitbucket-server-scmauth export-dynamic",
+    "export:servicenow-cmdb": "yarn --cwd scaffolder-backend-module-servicenow-cmdb export-dynamic"
   },
   "workspaces": {
     "packages": [
-      "bitbucket-server-scmauth"
+      "bitbucket-server-scmauth",
+      "scaffolder-backend-module-servicenow-cmdb"
     ]
   },
   "devDependencies": {
