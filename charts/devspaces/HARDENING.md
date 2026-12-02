@@ -24,9 +24,11 @@ Default Dev Spaces behaviour mounts a merged CA ConfigMap into **every** `<user>
 
 This chart sets `disableWorkspaceCaBundleMount: true`. If Bitbucket / Artifactory use private PKI:
 
-1. Fill and apply `examples/che-git-custom-cert.yaml`.
+1. Fill and apply `examples/che-git-custom-cert.yaml` (include **only** your internal corporate Root/Issuing CA PEMs, ~2–4 KB — never the full public Mozilla CA bundle).
 2. Set `cheCluster.trustedCerts.gitTrustedCertsConfigMapName: che-git-custom-cert` in `values-deploy.yaml`.
 3. Restart workspaces after CA rotation.
+
+For a full architectural breakdown of why `project-clone` (`initContainer`) needs `/public-certs`, how `gitTrustedCertsConfigMapName` differs from the default `ca-certs-merged` `/etc/pki` mount, and how it compares to a custom `projectClone.image`, see [`docs/devspaces-ca-certificates-and-project-clone.md`](../../docs/devspaces-ca-certificates-and-project-clone.md).
 
 ## Builds
 
