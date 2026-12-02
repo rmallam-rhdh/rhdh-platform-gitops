@@ -19,8 +19,9 @@ cheCluster:
   idleTimeoutSeconds: 1800
   runTimeoutSeconds: -1
   startTimeoutSeconds: 300
-  # Fail fast on real infra errors (do not ignore FailedScheduling).
-  ignoredUnrecoverableEvents: []
+  # Fail fast on real infra errors (omit rather than setting [] — empty slice triggers
+  # a che-operator cmp.Diff(nil, []string{}) infinite reconcile loop on devworkspace-config).
+  # ignoredUnrecoverableEvents: []
   imagePullPolicy: IfNotPresent
   deploymentStrategy: Recreate
 
@@ -88,10 +89,9 @@ components:
   cheServer:
     debug: false
     logLevel: INFO
-    # Workaround for Dev Spaces 3.31.x where autoProvision: false alone can still
-    # leave CHE_INFRA_KUBERNETES_NAMESPACE_CREATION__ALLOWED="true" in cm/che.
-    extraProperties:
-      CHE_INFRA_KUBERNETES_NAMESPACE_CREATION__ALLOWED: "false"
+    # Optional che-server extraProperties (autoProvision: false already sets
+    # CHE_INFRA_KUBERNETES_NAMESPACE_CREATION__ALLOWED="false" when CheCluster reconciles cleanly).
+    extraProperties: {}
   dashboard:
     logLevel: ERROR
     headerMessage:
