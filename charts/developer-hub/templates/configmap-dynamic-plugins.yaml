@@ -329,6 +329,10 @@ data:
                 clientSecret: {{ .Values.plugins.apic.clientSecret | quote }}
                 apiKey: {{ .Values.plugins.apic.apiKey | quote }}
 
+      {{- if .Values.plugins.insight.enabled }}
+      - package: {{ .Values.plugins.insight.package | quote }}
+        disabled: false
+
       {{- if .Values.plugins.apiDocs.enabled }}
       - package: {{ .Values.plugins.apiDocs.package | quote }}
         disabled: false
