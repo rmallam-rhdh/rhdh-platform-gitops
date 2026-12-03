@@ -91,22 +91,27 @@ spec:
           title: OpenShift Dev Spaces URL
           type: string
           default: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+          ui:readonly: true
         gitopsBitbucketHost:
           title: Bitbucket Data Center Host (GitOps Repo)
           type: string
           default: bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+          ui:readonly: true
         gitopsBitbucketProject:
           title: Bitbucket Project Key (GitOps Repo)
           type: string
           default: PLAT
+          ui:readonly: true
         gitopsBitbucketRepo:
           title: Bitbucket Repository Name (Dev Spaces User Namespaces Helm Chart)
           type: string
           default: devspaces-user-namespaces
+          ui:readonly: true
         gitopsTargetBranch:
           title: GitOps Target Branch
           type: string
           default: main
+          ui:readonly: true
 
   steps:
     - id: fetch-devspaces-values
