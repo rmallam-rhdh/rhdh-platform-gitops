@@ -80,7 +80,14 @@ catalog:
               # CHANGE 2A: Sync ONLY RHDH-users + flat -ro and -rw AD groups (prevents loading all AD groups & avoids parent name collisions)
               filter: "(&(objectClass=group)(|(cn=RHDH-users)(cn=rhdh-*-ro)(cn=rhdh-*-rw)(cn=rhdh-platform-admins)))"
               paged: true
-              attributes: [distinguishedName, objectGUID, cn, description, member, memberOf]
+              # Drop `memberOf` on flat AD groups so RHDH never builds/walks nested AD group chains
+              attributes: [distinguishedName, objectGUID, cn, description, member]
+            map:
+              rdn: cn
+              name: cn
+              displayName: cn
+              description: description
+              members: member
 
   locations:
     # CHANGE 2B: Add ONE Git URL pointing to umbrella-groups.yaml (which targets ./teams/*.yaml)
@@ -88,6 +95,11 @@ catalog:
       target: https://github.com/rmallam-rhdh/rhdh-platform-gitops/blob/main/golden-path/catalog/umbrella-groups.yaml
       rules:
         - allow: [Location, Group]
+
+permission:
+  rbac:
+    # Cap transitive group depth to prevent deep/cyclic /api/catalog/entities/by-refs storms
+    maxDepth: 1
 ```
 
 ---
@@ -814,3 +826,34 @@ conditions:
 | **Other Team (`rhdh-retail-ro` / `-rw`)** | **Read** *(cannot edit/delete)* | Hidden | View (`-ro`) / Execute (`-rw`) |
 | **Owning Team Viewer (`rhdh-payments-ro`)** | **Read** *(cannot edit/delete)* | **Read** *(cannot edit/delete)* | View only |
 | **Owning Team Editor (`rhdh-payments-rw`)** | **Read + Write (`update`/`delete`)** | **Read + Write (`update`/`delete`)** | Execute / Scaffold |
+
+---
+
+## 7. Flat Active Directory Pitfalls & Troubleshooting
+
+### 7.1 `Login failed: unable to resolve user identity` (Flat AD Sibling Groups)
+When all AD groups (`RHDH-users`, `rhdh-platform-admins`, `rhdh-*-ro`, `rhdh-*-rw`) are **flat siblings** (not nested):
+- A user who is **only** a member of `rhdh-platform-admins` (and **not** in `RHDH-users`) will **NOT** be synced if `users.options.filter` only checks `(memberOf=CN=RHDH-users,...)`. Without a Catalog `User` entity, Microsoft Entra ID login fails with `unable to resolve user identity`.
+- **Active Directory caveat:** AD LDAP does **not** support wildcards inside `memberOf=` (e.g. `memberOf=CN=rhdh-*` is invalid in AD) — only exact group DNs work.
+- **Two clean fixes:**
+  1. **Option A (Recommended at scale):** Ensure every RHDH user and platform admin is added to the single flat portal-access group (`RHDH-users`) **in addition** to their flat team/admin group.
+  2. **Option B (Explicit OR in `users.options.filter`):** OR the exact DNs of any flat groups whose members are not in `RHDH-users`:
+     ```ldap
+     (&(objectCategory=person)(objectClass=user)(mail=*)(!(userAccountControl:1.2.840.113556.1.4.803:=2))(|(memberOf=CN=RHDH-users,OU=Groups,DC=corp,DC=example,DC=com)(memberOf=CN=rhdh-platform-admins,OU=Groups,DC=corp,DC=example,DC=com)))
+     ```
+- **Why the `users:` section is mandatory:** Never remove `users:` from `ldapOrg` (unless another provider like `microsoftGraphOrg` syncs `User` entities). Both Microsoft sign-in resolution and User ↔ Group RBAC mapping depend on synced `kind: User` entities.
+- **Sign-in resolver alignment:** When `users.map` uses `name: sAMAccountName` and `email: mail`, configure `auth.providers.microsoft.<env>.signIn.resolvers` with **`emailMatchingUserEntityProfileEmail`** (not `emailLocalPartMatchingUserEntityName`).
+
+### 7.2 Stopping `POST /api/catalog/entities/by-refs` Storms & Pod Freezes
+If RHDH logs show hundreds of `POST /api/catalog/entities/by-refs` (`node-fetch/1.0`) calls per second under one `trace_id` and the pod becomes unresponsive:
+1. **Drop `memberOf` from `groups:`** (both `groups.options.attributes` and `groups.map`) so flat AD groups never create or traverse nested/cyclic AD group chains. Keep `members: member` on `groups:` and `memberOf: memberOf` on `users:`.
+2. **Cap RBAC traversal depth** in `app-config.yaml`:
+   ```yaml
+   permission:
+     rbac:
+       maxDepth: 1
+   ```
+3. **Scope `groups.dn`** directly to the OU holding your RHDH groups (`OU=Groups,DC=corp,DC=example,DC=com`) instead of the forest root.
+
+### 7.3 Stopping `metadata check failed` Warnings on AD Groups
+Backstage enforces strict `metadata.name` validation (`<= 63` characters, `[a-zA-Z0-9-_.]` only — **no spaces** or special characters). If a wildcard group filter (`cn=rhdh-*-ro`) matches AD groups with spaces in their `cn` or names longer than 63 characters, RHDH logs `metadata check failed` on every sync. Keep all matched RHDH AD group `cn` values DNS-safe (`<= 63` chars, no spaces) or narrow the filter.
