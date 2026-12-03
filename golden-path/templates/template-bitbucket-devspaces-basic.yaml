@@ -100,9 +100,9 @@ spec:
           type: string
           default: PLAT
         gitopsBitbucketRepo:
-          title: Bitbucket Repository Name (Hosting charts/devspaces-user-namespaces)
+          title: Bitbucket Repository Name (Dev Spaces User Namespaces Helm Chart)
           type: string
-          default: rhdh-platform-gitops
+          default: devspaces-user-namespaces
         gitopsTargetBranch:
           title: GitOps Target Branch
           type: string
@@ -110,10 +110,10 @@ spec:
 
   steps:
     - id: fetch-devspaces-values
-      name: 1. Fetch Dev Spaces Helm values.yaml from Bitbucket GitOps Repo
+      name: 1. Fetch Dev Spaces Helm values.yaml from Bitbucket Repo Root
       action: fetch:plain:file
       input:
-        url: https://${{ parameters.gitopsBitbucketHost }}/projects/${{ parameters.gitopsBitbucketProject }}/repos/${{ parameters.gitopsBitbucketRepo }}/browse/charts/devspaces-user-namespaces/values.yaml?at=refs/heads/${{ parameters.gitopsTargetBranch }}
+        url: https://${{ parameters.gitopsBitbucketHost }}/projects/${{ parameters.gitopsBitbucketProject }}/repos/${{ parameters.gitopsBitbucketRepo }}/browse/values.yaml?at=refs/heads/${{ parameters.gitopsTargetBranch }}
         targetPath: ./devspaces-ns-chart/values.yaml
 
     - id: parse-devspaces-values
@@ -192,9 +192,8 @@ spec:
         branchName: rhdh/devspaces-user-${{ parameters.userSlug }}-${{ (parameters.repoUrl | parseRepoUrl).repo }}
         targetBranch: ${{ parameters.gitopsTargetBranch }}
         sourcePath: ./devspaces-ns-chart
-        targetPath: charts/devspaces-user-namespaces
         title: "feat(devspaces): provision namespace ${{ parameters.userSlug }}-devspaces-${{ parameters.namespaceSuffix }} for ${{ parameters.openShiftUser }}"
-        commitMessage: "feat(devspaces): add ${{ parameters.userSlug }} to charts/devspaces-user-namespaces/values.yaml"
+        commitMessage: "feat(devspaces): add ${{ parameters.userSlug }} to values.yaml"
         description: |
           ## Automated Dev Spaces User Namespace & Workspace Provisioning
           - **OpenShift User:** `${{ parameters.openShiftUser }}` (`users.${{ parameters.userSlug }}`)
