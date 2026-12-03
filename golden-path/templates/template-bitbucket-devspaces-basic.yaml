@@ -8,7 +8,7 @@ metadata:
     Minimal 100% Bitbucket Data Center Golden Path test template (no OAuth
     required — uses the configured integrations.bitbucketServer service account
     token). Creates a basic Node.js repository in Bitbucket Data Center, checks
-    charts/devspaces-user-namespaces/values.yaml in your Bitbucket GitOps repo
+    values.yaml in the devspaces-workspace-ns Bitbucket repo
     to reuse or open a Bitbucket PR provisioning the developer's OpenShift Dev
     Spaces namespace + DevWorkspace via Helm/Argo CD, and provides direct Dev
     Spaces workspace launch links.
@@ -74,7 +74,7 @@ spec:
           type: string
           default: cluster-admin
         userSlug:
-          title: User Key in charts/devspaces-user-namespaces/values.yaml
+          title: User Key in devspaces-workspace-ns/values.yaml
           description: >
             Checked against users.<userSlug> in values.yaml. If present, the
             existing namespace is reused; if absent, a Bitbucket Pull Request is
@@ -105,7 +105,7 @@ spec:
         gitopsBitbucketRepo:
           title: Bitbucket Repository Name (Dev Spaces User Namespaces Helm Chart)
           type: string
-          default: devspaces-user-namespaces
+          default: devspaces-workspace-ns
           ui:readonly: true
         gitopsTargetBranch:
           title: GitOps Target Branch
@@ -133,7 +133,7 @@ spec:
       action: debug:log
       input:
         message: >-
-          User '${{ parameters.userSlug }}' check in charts/devspaces-user-namespaces/values.yaml:
+          User '${{ parameters.userSlug }}' check in devspaces-workspace-ns/values.yaml:
           ${{ 'FOUND existing namespace (' + steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace + ') -> Reusing existing namespace and skipping Bitbucket PR.' if steps['parse-devspaces-values'].output.content.users[parameters.userSlug] else ('NOT FOUND -> Provisioning namespace ' + parameters.userSlug + '-devspaces-' + parameters.namespaceSuffix + ' + DevWorkspace via Bitbucket PR.') }}
 
     - id: fetch-skeleton
@@ -216,10 +216,10 @@ spec:
           ### 2. Dev Spaces Helm Chart User Namespace Check
           - **User Key (`users.<userSlug>`):** `${{ parameters.userSlug }}`
           - **Resolved Namespace:** `${{ steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace if steps['parse-devspaces-values'].output.content.users[parameters.userSlug] else (parameters.userSlug + '-devspaces-' + parameters.namespaceSuffix) }}`
-          - **Helm Chart Action:** ${{ 'Reused existing namespace — no Bitbucket PR needed.' if steps['parse-devspaces-values'].output.content.users[parameters.userSlug] else ('Opened Bitbucket PR to provision namespace & DevWorkspace via charts/devspaces-user-namespaces: ' + steps['publish-devspaces-pr-bitbucket'].output.pullRequestUrl) }}
+          - **Helm Chart Action:** ${{ 'Reused existing namespace — no Bitbucket PR needed.' if steps['parse-devspaces-values'].output.content.users[parameters.userSlug] else ('Opened Bitbucket PR to provision namespace & DevWorkspace via devspaces-workspace-ns: ' + steps['publish-devspaces-pr-bitbucket'].output.pullRequestUrl) }}
 
           ### 3. Next Step — Launch Workspace
-          - If this is a **new user**, merge the Bitbucket PR so Argo CD syncs `charts/devspaces-user-namespaces`, then click **Create / Launch Dev Spaces Workspace** below.
+          - If this is a **new user**, merge the Bitbucket PR so Argo CD syncs `devspaces-workspace-ns`, then click **Create / Launch Dev Spaces Workspace** below.
           - If the user **already has a namespace**, click **Create / Launch Dev Spaces Workspace** immediately.
     links:
       - title: Create / Launch Dev Spaces Workspace (Factory URL)
