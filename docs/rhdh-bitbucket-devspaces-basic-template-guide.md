@@ -23,13 +23,12 @@ flowchart LR
 
 ## 2. Required RHDH Dynamic Plugins (`dynamic-plugins.yaml`)
 
-Only **2 dynamic plugins** are required when both the scaffolded app repo and the GitOps chart repo live in Bitbucket Data Center (plus 1 optional plugin if the GitOps chart repo lives in GitHub):
+Only **2 dynamic plugins** are required (the template is 100% Bitbucket Data Center — no GitHub plugins or actions):
 
 | Template Action(s) | Required Plugin | Required? |
 | :--- | :--- | :--- |
 | `publish:bitbucketServer`, `publish:bitbucketServer:pull-request` | `backstage-plugin-scaffolder-backend-module-bitbucket-server` | **Yes** |
 | `roadiehq:utils:fs:parse`, `roadiehq:utils:fs:append` | `roadiehq-scaffolder-backend-module-utils` | **Yes** |
-| `publish:github:pull-request` | `backstage-plugin-scaffolder-backend-module-github` | **Optional** (only if `gitopsRepoType: github`) |
 | `fetch:plain:file`, `fetch:template`, `debug:log`, `catalog:register` | Core Scaffolder (`@backstage/plugin-scaffolder-backend`) | Built-in |
 
 ### Example `dynamic-plugins.yaml`
@@ -45,10 +44,6 @@ plugins:
   # 2. YAML parsing & appending for charts/devspaces-user-namespaces/values.yaml
   - package: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/roadiehq-scaffolder-backend-module-utils:bs_1.49.4__4.1.2
     disabled: false
-
-  # 3. Optional — only needed if charts/devspaces-user-namespaces is hosted in GitHub
-  # - package: ./dynamic-plugins/dist/backstage-plugin-scaffolder-backend-module-github-dynamic
-  #   disabled: false
 ```
 
 > **Disconnected / Air-Gapped Clusters:**
@@ -108,8 +103,7 @@ The template consists of two parts in `golden-path/`:
 | `template-bitbucket-devspaces-basic.yaml` | `parameters[0].properties.repoUrl.ui:options.allowedHosts` | Your Bitbucket Data Center hostname (e.g. `bitbucket.example.com`) |
 | `template-bitbucket-devspaces-basic.yaml` | `parameters[0].properties.repoUrl.ui:options.allowedProjects` | Bitbucket Project key(s) where the SA token has `PROJECT_ADMIN` |
 | `template-bitbucket-devspaces-basic.yaml` | `parameters[1].properties.devSpacesBaseUrl.default` | Your OpenShift Dev Spaces URL (`https://devspaces.apps.example.com`) |
-| `template-bitbucket-devspaces-basic.yaml` | `parameters[1].properties.gitopsRepoType.default` | Set to `bitbucketServer` if your GitOps repo is in Bitbucket DC |
-| `template-bitbucket-devspaces-basic.yaml` | `gitopsBitbucketHost` / `gitopsBitbucketProject` / `gitopsBitbucketRepo` | Bitbucket DC repo hosting `charts/devspaces-user-namespaces/values.yaml` |
+| `template-bitbucket-devspaces-basic.yaml` | `gitopsBitbucketHost` / `gitopsBitbucketProject` / `gitopsBitbucketRepo` / `gitopsTargetBranch` | Bitbucket DC repo and branch hosting `charts/devspaces-user-namespaces/values.yaml` |
 | `template-bitbucket-devspaces-basic.yaml` | `steps[fetch-skeleton].input.url` | Keep `../skeletons/skeleton-bitbucket-devspaces-basic` if template and skeleton live in the **same** repo; otherwise use `https://<bitbucket-host>/projects/<PROJECT>/repos/<REPO>/browse/<path>?at=refs/heads/main` |
 | `template-bitbucket-devspaces-basic.yaml` | Branch & chart path (`?at=refs/heads/main`, `targetBranch: main`, `targetPath: charts/devspaces-user-namespaces`) | Update if your GitOps repo uses `master` or a different chart directory |
 | `skeleton-bitbucket-devspaces-basic/devfile.yaml` | `components[0].container.image` | Update `registry.redhat.io/devspaces/udi-rhel9:3.30` to your internal registry mirror if air-gapped |

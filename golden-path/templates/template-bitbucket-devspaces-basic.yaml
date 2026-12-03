@@ -5,11 +5,13 @@ metadata:
   name: bitbucket-devspaces-basic-test
   title: Bitbucket Repo + Dev Spaces Workspace (Basic SA Token Test)
   description: >
-    Minimal Golden Path test template (no OAuth required — uses the configured
-    integrations.bitbucketServer service account token). Creates a basic Node.js
-    repository in Bitbucket Data Center, checks charts/devspaces-user-namespaces/values.yaml
-    to reuse or provision the developer's OpenShift Dev Spaces namespace + DevWorkspace
-    via Helm/Argo CD, and provides direct Dev Spaces workspace launch links.
+    Minimal 100% Bitbucket Data Center Golden Path test template (no OAuth
+    required — uses the configured integrations.bitbucketServer service account
+    token). Creates a basic Node.js repository in Bitbucket Data Center, checks
+    charts/devspaces-user-namespaces/values.yaml in your Bitbucket GitOps repo
+    to reuse or open a Bitbucket PR provisioning the developer's OpenShift Dev
+    Spaces namespace + DevWorkspace via Helm/Argo CD, and provides direct Dev
+    Spaces workspace launch links.
   tags:
     - bitbucket
     - devspaces
@@ -55,13 +57,16 @@ spec:
             - group:default/team-payments
             - group:default/team-retail
 
-    - title: 2. Dev Spaces User Namespace Helm Check & Workspace
+    - title: 2. Dev Spaces User Namespace Helm Check & Bitbucket GitOps PR
       required:
         - openShiftUser
         - userSlug
         - namespaceSuffix
         - devSpacesBaseUrl
-        - gitopsRepoType
+        - gitopsBitbucketHost
+        - gitopsBitbucketProject
+        - gitopsBitbucketRepo
+        - gitopsTargetBranch
       properties:
         openShiftUser:
           title: OpenShift Username (che.eclipse.org/username)
@@ -72,7 +77,7 @@ spec:
           title: User Key in charts/devspaces-user-namespaces/values.yaml
           description: >
             Checked against users.<userSlug> in values.yaml. If present, the
-            existing namespace is reused; if absent, a Helm values.yaml PR is
+            existing namespace is reused; if absent, a Bitbucket Pull Request is
             opened to provision the namespace and initial DevWorkspace.
           type: string
           default: cluster-admin
@@ -86,71 +91,29 @@ spec:
           title: OpenShift Dev Spaces URL
           type: string
           default: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
-        gitopsRepoType:
-          title: GitOps Repository Hosting charts/devspaces-user-namespaces
-          description: Choose where charts/devspaces-user-namespaces/values.yaml is stored.
+        gitopsBitbucketHost:
+          title: Bitbucket Data Center Host (GitOps Repo)
           type: string
-          default: github
-          enum:
-            - github
-            - bitbucketServer
-          enumNames:
-            - GitHub (Default Lab GitOps Repo)
-            - Bitbucket Data Center (Same SA Token)
-      dependencies:
-        gitopsRepoType:
-          oneOf:
-            - properties:
-                gitopsRepoType:
-                  enum:
-                    - github
-                gitopsGithubOwner:
-                  title: GitHub GitOps Owner / Org
-                  type: string
-                  default: rmallam-rhdh
-                gitopsGithubRepo:
-                  title: GitHub GitOps Repository Name
-                  type: string
-                  default: rhdh-platform-gitops
-              required:
-                - gitopsGithubOwner
-                - gitopsGithubRepo
-            - properties:
-                gitopsRepoType:
-                  enum:
-                    - bitbucketServer
-                gitopsBitbucketHost:
-                  title: Bitbucket Data Center Host
-                  type: string
-                  default: bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
-                gitopsBitbucketProject:
-                  title: Bitbucket GitOps Project Key
-                  type: string
-                  default: PLAT
-                gitopsBitbucketRepo:
-                  title: Bitbucket GitOps Repository Name
-                  type: string
-                  default: rhdh-platform-gitops
-              required:
-                - gitopsBitbucketHost
-                - gitopsBitbucketProject
-                - gitopsBitbucketRepo
+          default: bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+        gitopsBitbucketProject:
+          title: Bitbucket Project Key (GitOps Repo)
+          type: string
+          default: PLAT
+        gitopsBitbucketRepo:
+          title: Bitbucket Repository Name (Hosting charts/devspaces-user-namespaces)
+          type: string
+          default: rhdh-platform-gitops
+        gitopsTargetBranch:
+          title: GitOps Target Branch
+          type: string
+          default: main
 
   steps:
-    - id: fetch-devspaces-values-github
-      name: 1a. Fetch Dev Spaces Helm values.yaml (GitHub GitOps)
-      if: ${{ parameters.gitopsRepoType === 'github' }}
+    - id: fetch-devspaces-values
+      name: 1. Fetch Dev Spaces Helm values.yaml from Bitbucket GitOps Repo
       action: fetch:plain:file
       input:
-        url: https://github.com/${{ parameters.gitopsGithubOwner }}/${{ parameters.gitopsGithubRepo }}/blob/main/charts/devspaces-user-namespaces/values.yaml
-        targetPath: ./devspaces-ns-chart/values.yaml
-
-    - id: fetch-devspaces-values-bitbucket
-      name: 1b. Fetch Dev Spaces Helm values.yaml (Bitbucket GitOps)
-      if: ${{ parameters.gitopsRepoType === 'bitbucketServer' }}
-      action: fetch:plain:file
-      input:
-        url: https://${{ parameters.gitopsBitbucketHost }}/projects/${{ parameters.gitopsBitbucketProject }}/repos/${{ parameters.gitopsBitbucketRepo }}/browse/charts/devspaces-user-namespaces/values.yaml?at=refs/heads/main
+        url: https://${{ parameters.gitopsBitbucketHost }}/projects/${{ parameters.gitopsBitbucketProject }}/repos/${{ parameters.gitopsBitbucketRepo }}/browse/charts/devspaces-user-namespaces/values.yaml?at=refs/heads/${{ parameters.gitopsTargetBranch }}
         targetPath: ./devspaces-ns-chart/values.yaml
 
     - id: parse-devspaces-values
@@ -166,7 +129,7 @@ spec:
       input:
         message: >-
           User '${{ parameters.userSlug }}' check in charts/devspaces-user-namespaces/values.yaml:
-          ${{ 'FOUND existing namespace (' + steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace + ') -> Reusing existing namespace and skipping Helm values.yaml PR.' if steps['parse-devspaces-values'].output.content.users[parameters.userSlug] else ('NOT FOUND -> Provisioning namespace ' + parameters.userSlug + '-devspaces-' + parameters.namespaceSuffix + ' + DevWorkspace via Helm values.yaml PR.') }}
+          ${{ 'FOUND existing namespace (' + steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace + ') -> Reusing existing namespace and skipping Bitbucket PR.' if steps['parse-devspaces-values'].output.content.users[parameters.userSlug] else ('NOT FOUND -> Provisioning namespace ' + parameters.userSlug + '-devspaces-' + parameters.namespaceSuffix + ' + DevWorkspace via Bitbucket PR.') }}
 
     - id: fetch-skeleton
       name: 4. Render Basic Node.js + Devfile Skeleton
@@ -220,33 +183,14 @@ spec:
               initialAppPort: 3000
               runtimeCommand: "node server.js"
 
-    - id: publish-devspaces-pr-github
-      name: 8a. Open GitOps PR for Dev Spaces Helm Chart (GitHub — Skipped if Found)
-      if: ${{ parameters.gitopsRepoType === 'github' and (not steps['parse-devspaces-values'].output.content.users[parameters.userSlug]) }}
-      action: publish:github:pull-request
-      input:
-        repoUrl: github.com?owner=${{ parameters.gitopsGithubOwner }}&repo=${{ parameters.gitopsGithubRepo }}
-        branchName: rhdh/devspaces-user-${{ parameters.userSlug }}-${{ (parameters.repoUrl | parseRepoUrl).repo }}
-        targetBranchName: main
-        sourcePath: ./devspaces-ns-chart
-        targetPath: charts/devspaces-user-namespaces
-        title: "feat(devspaces): provision namespace ${{ parameters.userSlug }}-devspaces-${{ parameters.namespaceSuffix }} for ${{ parameters.openShiftUser }}"
-        commitMessage: "feat(devspaces): add ${{ parameters.userSlug }} to charts/devspaces-user-namespaces/values.yaml"
-        description: |
-          ## Automated Dev Spaces User Namespace & Workspace Provisioning
-          - **OpenShift User:** `${{ parameters.openShiftUser }}` (`users.${{ parameters.userSlug }}`)
-          - **Namespace:** `${{ parameters.userSlug }}-devspaces-${{ parameters.namespaceSuffix }}`
-          - **Bitbucket Repo:** `https://${{ (parameters.repoUrl | parseRepoUrl).host }}/projects/${{ (parameters.repoUrl | parseRepoUrl).project }}/repos/${{ (parameters.repoUrl | parseRepoUrl).repo }}/browse`
-        update: true
-
     - id: publish-devspaces-pr-bitbucket
-      name: 8b. Open GitOps PR for Dev Spaces Helm Chart (Bitbucket — Skipped if Found)
-      if: ${{ parameters.gitopsRepoType === 'bitbucketServer' and (not steps['parse-devspaces-values'].output.content.users[parameters.userSlug]) }}
+      name: 8. Open Bitbucket PR for Dev Spaces Helm Chart (Skipped if Found)
+      if: ${{ not steps['parse-devspaces-values'].output.content.users[parameters.userSlug] }}
       action: publish:bitbucketServer:pull-request
       input:
         repoUrl: ${{ parameters.gitopsBitbucketHost }}?project=${{ parameters.gitopsBitbucketProject }}&repo=${{ parameters.gitopsBitbucketRepo }}
         branchName: rhdh/devspaces-user-${{ parameters.userSlug }}-${{ (parameters.repoUrl | parseRepoUrl).repo }}
-        targetBranch: main
+        targetBranch: ${{ parameters.gitopsTargetBranch }}
         sourcePath: ./devspaces-ns-chart
         targetPath: charts/devspaces-user-namespaces
         title: "feat(devspaces): provision namespace ${{ parameters.userSlug }}-devspaces-${{ parameters.namespaceSuffix }} for ${{ parameters.openShiftUser }}"
@@ -268,10 +212,10 @@ spec:
           ### 2. Dev Spaces Helm Chart User Namespace Check
           - **User Key (`users.<userSlug>`):** `${{ parameters.userSlug }}`
           - **Resolved Namespace:** `${{ steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace if steps['parse-devspaces-values'].output.content.users[parameters.userSlug] else (parameters.userSlug + '-devspaces-' + parameters.namespaceSuffix) }}`
-          - **Helm Chart Action:** ${{ 'Reused existing namespace — no GitOps PR needed.' if steps['parse-devspaces-values'].output.content.users[parameters.userSlug] else ('Opened GitOps PR to provision namespace & DevWorkspace via charts/devspaces-user-namespaces: ' + (steps['publish-devspaces-pr-github'].output.remoteUrl if parameters.gitopsRepoType === 'github' else steps['publish-devspaces-pr-bitbucket'].output.pullRequestUrl)) }}
+          - **Helm Chart Action:** ${{ 'Reused existing namespace — no Bitbucket PR needed.' if steps['parse-devspaces-values'].output.content.users[parameters.userSlug] else ('Opened Bitbucket PR to provision namespace & DevWorkspace via charts/devspaces-user-namespaces: ' + steps['publish-devspaces-pr-bitbucket'].output.pullRequestUrl) }}
 
           ### 3. Next Step — Launch Workspace
-          - If this is a **new user**, merge the GitOps PR so Argo CD syncs `charts/devspaces-user-namespaces`, then click **Create / Launch Dev Spaces Workspace** below.
+          - If this is a **new user**, merge the Bitbucket PR so Argo CD syncs `charts/devspaces-user-namespaces`, then click **Create / Launch Dev Spaces Workspace** below.
           - If the user **already has a namespace**, click **Create / Launch Dev Spaces Workspace** immediately.
     links:
       - title: Create / Launch Dev Spaces Workspace (Factory URL)
