@@ -1,0 +1,25 @@
+# ==============================================================================
+# Modular Golden Path Location Index (4 Atomic, Single-Responsibility Templates)
+#
+# Register in `app-config.yaml` with `catalog.rules` allowing `[Location, Template]`:
+#   catalog:
+#     locations:
+#       - type: url
+#         target: https://<git-host>/.../golden-path/modular-templates.yaml
+#         rules:
+#           - allow: [Location, Template]
+#
+# Rollout one piece at a time by commenting/uncommenting targets below!
+# ==============================================================================
+apiVersion: backstage.io/v1alpha1
+kind: Location
+metadata:
+  name: idp-modular-golden-path-templates
+  namespace: default
+  description: Modular 4-step Golden Path templates (Dev Spaces Namespace -> App Code Repo -> App Deploy Chart -> ServiceNow & Promotion)
+spec:
+  targets:
+    - ./templates/modular-01-devspaces-namespace.yaml
+    - ./templates/modular-02-app-code-repo.yaml
+    - ./templates/modular-03-app-deploy-chart.yaml
+    - ./templates/modular-04-servicenow-and-promote.yaml

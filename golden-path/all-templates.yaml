@@ -7,6 +7,10 @@ metadata:
   description: Day-1 scaffolding and Day-2 GitOps promotion templates managed in Git
 spec:
   targets:
+    - ./templates/modular-01-devspaces-namespace.yaml
+    - ./templates/modular-02-app-code-repo.yaml
+    - ./templates/modular-03-app-deploy-chart.yaml
+    - ./templates/modular-04-servicenow-and-promote.yaml
     - ./templates/template-quarkus-golden-path.yaml
     - ./templates/template-nodejs-golden-path.yaml
     - ./templates/template-start-feature-devspaces.yaml

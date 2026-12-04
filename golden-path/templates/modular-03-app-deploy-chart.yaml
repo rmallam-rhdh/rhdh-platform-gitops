@@ -1,0 +1,169 @@
+# ==============================================================================
+# Modular Golden Path — Piece 3 of 4: Create <app>-deploy GitOps Helm Repository
+# Selects an existing Catalog Component (from Piece 2 or a brownfield service)
+# via EntityPicker and scaffolds its standalone `<app>-deploy` Helm chart repo
+# (Venafi Certificate, cross-namespace ReferenceGrant, and path-based HTTPRoute
+# attaching to the central shared Istio Gateway).
+# ==============================================================================
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: modular-03-app-deploy-chart
+  title: "3. Create Application Deployment Chart (<app>-deploy GitOps)"
+  description: >
+    Piece 3 of the Modular Golden Path (works for both new and existing
+    brownfield apps). Picks an existing Component from the RHDH Catalog and
+    scaffolds its dedicated <app>-deploy Helm repository with values-{edev,nprd,prd}.yaml,
+    team Venafi Certificate, ReferenceGrant, and path-based HTTPRoute.
+  tags:
+    - modular
+    - step-3
+    - gitops
+    - helm
+    - service-mesh
+    - bitbucket
+spec:
+  owner: group:default/platform-team
+  type: service
+
+  parameters:
+    - title: 1. Select Catalog Service & Bitbucket Target
+      required:
+        - componentRef
+        - bitbucketHost
+        - bitbucketProject
+        - targetNamespace
+        - clusterBaseDomain
+      properties:
+        componentRef:
+          title: Application Component
+          description: Select the Component from the RHDH Software Catalog.
+          type: string
+          ui:field: EntityPicker
+          ui:autofocus: true
+          ui:options:
+            catalogFilter:
+              - kind: Component
+            defaultKind: Component
+            defaultNamespace: default
+        bitbucketHost:
+          title: Bitbucket Data Center Host
+          type: string
+          default: bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+        bitbucketProject:
+          title: Bitbucket Project Key (Creates <component>-deploy Repo)
+          type: string
+          default: PLAT
+          enum:
+            - PLAT
+            - PAY
+            - RET
+        runtimeType:
+          title: Workload Runtime Profile
+          type: string
+          default: nodejs
+          enum:
+            - nodejs
+            - quarkus
+        port:
+          title: Workload Container Port
+          type: integer
+          default: 8080
+        appId:
+          title: Application ID (Venafi Custom Field & Labels)
+          type: string
+          default: APP-2048
+
+    - title: 2. Shared Istio Gateway, Path Routing & Team TLS Certificate
+      required:
+        - targetNamespace
+        - clusterBaseDomain
+      properties:
+        targetNamespace:
+          title: Team Workload Namespace
+          description: OpenShift namespace owning the workload, HTTPRoute, Certificate, and ReferenceGrant.
+          type: string
+          default: payments-app
+          pattern: '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'
+        clusterBaseDomain:
+          title: OpenShift Apps Base Domain
+          type: string
+          default: apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+        routePathPrefix:
+          title: HTTPRoute Path Prefix (leave empty to default to /<component-name>)
+          type: string
+          default: ""
+        enableTeamCertificate:
+          title: Create Team Venafi Certificate & ReferenceGrant?
+          description: Enable on the first service in this team namespace; disable on sibling path-routed services sharing the namespace TLS secret.
+          type: boolean
+          default: true
+        sharedGatewayName:
+          title: Central Shared Istio Gateway Name
+          type: string
+          default: shared-gw
+        sharedGatewayNamespace:
+          title: Central Shared Istio Gateway Namespace
+          type: string
+          default: gw-ingress
+        venafiIssuerName:
+          title: cert-manager Issuer Name
+          type: string
+          default: simulated-venafi-issuer
+
+  steps:
+    - id: fetch-entity
+      name: 1. Read Component Metadata from RHDH Catalog
+      action: catalog:fetch
+      input:
+        entityRef: ${{ parameters.componentRef }}
+
+    - id: render-deploy-chart
+      name: 2. Render Standalone <app>-deploy Helm Chart
+      action: fetch:template
+      input:
+        url: ../app-deploy-chart
+        targetPath: ./deploy-chart
+        values:
+          appName: ${{ steps['fetch-entity'].output.entity.metadata.name }}
+          appDescription: ${{ steps['fetch-entity'].output.entity.metadata.description or 'Managed microservice' }}
+          appId: ${{ parameters.appId }}
+          groupName: ${{ steps['fetch-entity'].output.entity.spec.owner or 'group:default/developers' }}
+          systemName: ${{ steps['fetch-entity'].output.entity.spec.system or 'core-platform' }}
+          targetNamespace: ${{ parameters.targetNamespace }}
+          runtimeType: ${{ parameters.runtimeType }}
+          port: ${{ parameters.port }}
+          clusterBaseDomain: ${{ parameters.clusterBaseDomain }}
+          routePathPrefix: ${{ parameters.routePathPrefix or ('/' + steps['fetch-entity'].output.entity.metadata.name) }}
+          enableTeamCertificate: ${{ parameters.enableTeamCertificate }}
+          teamIngressHost: ${{ parameters.targetNamespace + '.' + parameters.clusterBaseDomain }}
+          venafiIssuerName: ${{ parameters.venafiIssuerName }}
+          venafiIssuerKind: ClusterIssuer
+          sharedGatewayName: ${{ parameters.sharedGatewayName }}
+          sharedGatewayNamespace: ${{ parameters.sharedGatewayNamespace }}
+
+    - id: publish
+      name: 3. Create <app>-deploy Repository in Bitbucket Data Center
+      action: publish:bitbucketServer
+      input:
+        repoUrl: ${{ parameters.bitbucketHost }}?project=${{ parameters.bitbucketProject }}&repo=${{ steps['fetch-entity'].output.entity.metadata.name }}-deploy
+        sourcePath: ./deploy-chart
+        description: "GitOps Helm deployment chart for ${{ steps['fetch-entity'].output.entity.metadata.name }} (EDEV/NPRD/PRD)"
+        defaultBranch: main
+        repoVisibility: private
+        gitCommitMessage: "feat(gitops): scaffold ${{ steps['fetch-entity'].output.entity.metadata.name }}-deploy chart (HTTPRoute + ReferenceGrant + Cert)"
+
+  output:
+    text:
+      - title: Deployment Chart Repository Created
+        content: |
+          - **Service:** `${{ steps['fetch-entity'].output.entity.metadata.name }}`
+          - **Deployment Repo:** `${{ steps['fetch-entity'].output.entity.metadata.name }}-deploy`
+          - **Path Prefix on Shared Gateway (`${{ parameters.sharedGatewayNamespace }}/${{ parameters.sharedGatewayName }}`):** `${{ parameters.routePathPrefix or ('/' + steps['fetch-entity'].output.entity.metadata.name) }}`
+          - **Environment Overlays Generated:** `values.yaml`, `values-edev.yaml`, `values-nprd.yaml`, `values-prd.yaml`
+    links:
+      - title: Open <app>-deploy Repository in Bitbucket
+        url: ${{ steps['publish'].output.repoContentsUrl }}
+      - title: Open Component in Catalog
+        icon: catalog
+        entityRef: ${{ parameters.componentRef }}

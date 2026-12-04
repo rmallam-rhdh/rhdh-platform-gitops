@@ -1,0 +1,156 @@
+# ==============================================================================
+# Modular Golden Path — Piece 1 of 4: Request Dev Spaces Developer Namespace
+# Run ONCE per developer. Checks `values.yaml` in `devspaces-workspace-ns` and
+# opens a Bitbucket Data Center Pull Request ONLY if the user does not yet have
+# an OpenShift Dev Spaces namespace provisioned via Argo CD.
+# ==============================================================================
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: modular-01-devspaces-namespace
+  title: "1. Request Dev Spaces Developer Namespace (GitOps PR)"
+  description: >
+    Piece 1 of the Modular Golden Path (run once per developer). Checks
+    values.yaml in the devspaces-workspace-ns Bitbucket repository and opens a
+    Pull Request to provision the developer's dedicated OpenShift Dev Spaces
+    namespace, ResourceQuota, LimitRange, and RoleBinding via Argo CD.
+  tags:
+    - modular
+    - step-1
+    - devspaces
+    - bitbucket
+    - gitops
+spec:
+  owner: group:default/platform-team
+  type: environment
+
+  parameters:
+    - title: Developer Namespace Details
+      required:
+        - openShiftUser
+        - userSlug
+        - namespaceSuffix
+        - ownerGroup
+      properties:
+        openShiftUser:
+          title: OpenShift Username (che.eclipse.org/username)
+          description: OpenShift identity granted admin RoleBinding in the workspace namespace.
+          type: string
+          default: dev-user1
+        userSlug:
+          title: Developer Key in devspaces-workspace-ns/values.yaml
+          description: Lowercase DNS-safe key checked under users.<userSlug> in values.yaml.
+          type: string
+          default: dev-user1
+          pattern: '^[a-z0-9]([-a-z0-9]{0,20}[a-z0-9])?$'
+        namespaceSuffix:
+          title: Namespace Suffix
+          description: Suffix appended when creating <userSlug>-devspaces-<suffix>.
+          type: string
+          default: k9m2x
+          pattern: '^[a-z0-9]{4,8}$'
+        ownerGroup:
+          title: Owning Team Group
+          type: string
+          default: group:default/developers
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+        appId:
+          title: Default Application / Cost-Center ID
+          type: string
+          default: APP-1001
+
+    - title: Platform GitOps Repository (Bitbucket Data Center)
+      required:
+        - devSpacesUrl
+        - gitopsBitbucketHost
+        - gitopsBitbucketProject
+        - gitopsBitbucketRepo
+        - gitopsTargetBranch
+      properties:
+        devSpacesUrl:
+          title: OpenShift Dev Spaces URL
+          type: string
+          default: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+        gitopsBitbucketHost:
+          title: Bitbucket Data Center Host
+          type: string
+          default: bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+        gitopsBitbucketProject:
+          title: Bitbucket Project Key
+          type: string
+          default: PLAT
+        gitopsBitbucketRepo:
+          title: Dev Spaces User Namespaces Helm Repo
+          type: string
+          default: devspaces-workspace-ns
+        gitopsTargetBranch:
+          title: Target Branch
+          type: string
+          default: main
+
+  steps:
+    - id: fetch-values
+      name: 1. Fetch values.yaml from devspaces-workspace-ns
+      action: fetch:plain:file
+      input:
+        url: https://${{ parameters.gitopsBitbucketHost }}/projects/${{ parameters.gitopsBitbucketProject }}/repos/${{ parameters.gitopsBitbucketRepo }}/browse/values.yaml?at=refs/heads/${{ parameters.gitopsTargetBranch }}
+        targetPath: ./ns-chart/values.yaml
+
+    - id: parse-values
+      name: 2. Check if Developer Namespace Already Exists
+      action: roadiehq:utils:fs:parse
+      input:
+        path: ./ns-chart/values.yaml
+        parser: yaml
+
+    - id: append-user
+      name: 3. Append Developer Entry to values.yaml (Skipped if Already Exists)
+      if: ${{ not steps['parse-values'].output.content.users[parameters.userSlug] }}
+      action: roadiehq:utils:fs:append
+      input:
+        path: ./ns-chart/values.yaml
+        content: |2
+
+            ${{ parameters.userSlug }}:
+              openShiftUser: ${{ parameters.openShiftUser | dump }}
+              namespace: ${{ (parameters.userSlug + "-devspaces-" + parameters.namespaceSuffix) | dump }}
+              appId: ${{ parameters.appId | dump }}
+              groupName: ${{ parameters.ownerGroup | dump }}
+
+    - id: open-pr
+      name: 4. Open Bitbucket Pull Request (Skipped if Already Exists)
+      if: ${{ not steps['parse-values'].output.content.users[parameters.userSlug] }}
+      action: publish:bitbucketServer:pull-request
+      input:
+        repoUrl: ${{ parameters.gitopsBitbucketHost }}?project=${{ parameters.gitopsBitbucketProject }}&repo=${{ parameters.gitopsBitbucketRepo }}
+        branchName: rhdh/devspaces-ns-${{ parameters.userSlug }}-${{ parameters.namespaceSuffix }}
+        targetBranch: ${{ parameters.gitopsTargetBranch }}
+        sourcePath: ./ns-chart
+        title: "feat(devspaces): provision namespace ${{ parameters.userSlug }}-devspaces-${{ parameters.namespaceSuffix }} for ${{ parameters.openShiftUser }}"
+        commitMessage: "feat(devspaces): add ${{ parameters.userSlug }} to values.yaml"
+        description: |
+          ## Dev Spaces Developer Namespace Request
+          - **OpenShift User:** `${{ parameters.openShiftUser }}`
+          - **Values Key:** `users.${{ parameters.userSlug }}`
+          - **Namespace:** `${{ parameters.userSlug }}-devspaces-${{ parameters.namespaceSuffix }}`
+          - **Team Group:** `${{ parameters.ownerGroup }}`
+
+  output:
+    text:
+      - title: Dev Spaces Namespace Status
+        content: |
+          - **Developer (`users.${{ parameters.userSlug }}`):** `${{ parameters.openShiftUser }}`
+          - **Target Namespace:** `${{ steps['parse-values'].output.content.users[parameters.userSlug].namespace if steps['parse-values'].output.content.users[parameters.userSlug] else (parameters.userSlug + '-devspaces-' + parameters.namespaceSuffix) }}`
+          - **Action Taken:** ${{ 'Namespace already exists in values.yaml — no PR required.' if steps['parse-values'].output.content.users[parameters.userSlug] else ('Opened Bitbucket PR: ' + steps['open-pr'].output.pullRequestUrl) }}
+    links:
+      - title: Review Bitbucket Pull Request
+        icon: scmp
+        if: ${{ not steps['parse-values'].output.content.users[parameters.userSlug] }}
+        url: ${{ steps['open-pr'].output.pullRequestUrl or '' }}
+      - title: Open Dev Spaces Dashboard
+        icon: dashboard
+        if: ${{ parameters.devSpacesUrl }}
+        url: ${{ ((parameters.devSpacesUrl or '') | replace(r/\/+$/, '')) + '/dashboard/' }}

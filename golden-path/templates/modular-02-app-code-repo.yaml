@@ -1,0 +1,169 @@
+# ==============================================================================
+# Modular Golden Path — Piece 2 of 4: Create Application Code Repository
+# Pure application source code + devfile.yaml + catalog-info.yaml (NO embedded
+# Helm charts). Pushes to Bitbucket Data Center, registers in RHDH Catalog, and
+# outputs a 1-click Dev Spaces Factory URL to open the repo in the user's namespace.
+# ==============================================================================
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: modular-02-app-code-repo
+  title: "2. Create Application Repository (Code + Devfile)"
+  description: >
+    Piece 2 of the Modular Golden Path. Scaffolds a clean application source
+    repository (Node.js 20 or Quarkus Java 21) with devfile.yaml and
+    catalog-info.yaml into Bitbucket Data Center, registers the Component in the
+    RHDH Catalog, and provides a 1-click Dev Spaces launch link.
+  tags:
+    - modular
+    - step-2
+    - bitbucket
+    - devspaces
+    - nodejs
+    - quarkus
+spec:
+  owner: group:default/platform-team
+  type: service
+
+  parameters:
+    - title: 1. Application Repository & Ownership
+      required:
+        - repoUrl
+        - runtimeType
+        - appDescription
+        - ownerGroup
+      properties:
+        repoUrl:
+          title: Bitbucket Data Center Repository
+          description: Select Bitbucket host, project key, and new application repository name.
+          type: string
+          ui:field: RepoUrlPicker
+          ui:options:
+            allowedHosts:
+              - bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+            allowedProjects:
+              - PLAT
+              - PAY
+              - RET
+        runtimeType:
+          title: Application Runtime Skeleton
+          type: string
+          default: nodejs
+          enum:
+            - nodejs
+            - quarkus
+          enumNames:
+            - "Node.js 20 Service (Express / UBI9 + Devfile)"
+            - "Quarkus Java 21 Service (Maven / UBI9 + Devfile)"
+        appDescription:
+          title: Service Description
+          type: string
+          default: Enterprise microservice scaffolded via RHDH Modular Golden Path
+        ownerGroup:
+          title: Owning Team Group
+          type: string
+          default: group:default/developers
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+        appId:
+          title: Application ID (APPID)
+          type: string
+          default: APP-2048
+        port:
+          title: Container HTTP Port
+          type: integer
+          default: 8080
+
+    - title: 2. Optional OpenShift Dev Spaces Launch Link
+      properties:
+        devSpacesUrl:
+          title: OpenShift Dev Spaces Base URL (leave empty to omit Dev Spaces links)
+          type: string
+          default: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+        workspaceNamespace:
+          title: Developer's Existing Dev Spaces Namespace (from Piece 1)
+          type: string
+          default: cluster-admin-devspaces-r7k2m
+
+  steps:
+    - id: fetch-nodejs-skeleton
+      name: 1A. Render Node.js + Devfile Skeleton
+      if: ${{ parameters.runtimeType === 'nodejs' }}
+      action: fetch:template
+      input:
+        url: ../skeletons/skeleton-bitbucket-devspaces-basic
+        targetPath: ./app-src
+        values:
+          appName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          appDescription: ${{ parameters.appDescription }}
+          ownerGroup: ${{ parameters.ownerGroup }}
+          bitbucketHost: ${{ (parameters.repoUrl | parseRepoUrl).host }}
+          bitbucketProject: ${{ (parameters.repoUrl | parseRepoUrl).project }}
+          port: ${{ parameters.port }}
+          devSpacesBaseUrl: ${{ parameters.devSpacesUrl or 'https://devspaces.apps.example.com' }}
+          workspaceNamespace: ${{ parameters.workspaceNamespace or 'default-devspaces' }}
+
+    - id: fetch-quarkus-skeleton
+      name: 1B. Render Quarkus Java 21 + Devfile Skeleton
+      if: ${{ parameters.runtimeType === 'quarkus' }}
+      action: fetch:template
+      input:
+        url: ../skeletons/skeleton-quarkus-golden-path
+        targetPath: ./app-src
+        values:
+          appName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          appDescription: ${{ parameters.appDescription }}
+          appId: ${{ parameters.appId }}
+          groupName: ${{ parameters.ownerGroup }}
+          systemName: core-platform
+          javaPackage: com.acme.service
+          javaPackagePath: com/acme/service
+          port: ${{ parameters.port }}
+          gitOwner: ${{ (parameters.repoUrl | parseRepoUrl).project }}
+          gitopsRepo: idp/app-deployments
+          gitopsProdBranch: main
+          devNamespace: app-edev
+          prodNamespace: app-prd
+          devSpacesBaseUrl: ${{ parameters.devSpacesUrl or 'https://devspaces.apps.example.com' }}
+          workspaceNamespace: ${{ parameters.workspaceNamespace or 'default-devspaces' }}
+          clusterBaseDomain: apps.example.com
+          jiraProjectKey: PLAT
+          sonarProjectKey: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          jenkinsJobPath: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          imageRegistry: registry.example.com/apps/${{ (parameters.repoUrl | parseRepoUrl).repo }}
+
+    - id: publish
+      name: 2. Create & Push Source Repository in Bitbucket Data Center
+      action: publish:bitbucketServer
+      input:
+        repoUrl: ${{ parameters.repoUrl }}
+        sourcePath: ./app-src
+        description: ${{ parameters.appDescription }}
+        defaultBranch: main
+        repoVisibility: private
+        gitCommitMessage: "feat: scaffold ${{ (parameters.repoUrl | parseRepoUrl).repo }} application code & devfile"
+
+    - id: register
+      name: 3. Register Component in RHDH Software Catalog
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ steps['publish'].output.repoContentsUrl }}
+        catalogInfoPath: /catalog-info.yaml
+
+  output:
+    links:
+      - title: Repository
+        url: ${{ steps['publish'].output.repoContentsUrl }}
+      - title: Open in catalog
+        icon: catalog
+        entityRef: ${{ steps['register'].output.entityRef }}
+      - title: Dev Spaces dashboard
+        icon: dashboard
+        if: ${{ parameters.devSpacesUrl }}
+        url: ${{ ((parameters.devSpacesUrl or '') | replace(r/\/+$/, '')) + '/dashboard/' }}
+      - title: Open generated devfile in Dev Spaces
+        icon: code
+        if: ${{ parameters.devSpacesUrl }}
+        url: ${{ ((parameters.devSpacesUrl or '') | replace(r/\/+$/, '')) + '/#https://' + (parameters.repoUrl | parseRepoUrl).host + '/scm/' + ((parameters.repoUrl | parseRepoUrl).project | lower) + '/' + (parameters.repoUrl | parseRepoUrl).repo + '.git' }}

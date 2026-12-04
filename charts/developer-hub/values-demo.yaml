@@ -60,6 +60,9 @@ catalog:
     enabled: true
   locations:
     - type: url
+      target: https://github.com/rmallam-rhdh/rhdh-platform-gitops/blob/main/golden-path/modular-templates.yaml
+      allow: [Location, Template]
+    - type: url
       target: https://github.com/rmallam-rhdh/rhdh-platform-gitops/blob/main/golden-path/templates/template-quarkus-golden-path.yaml
       allow: [Template]
     - type: url

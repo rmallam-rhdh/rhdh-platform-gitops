@@ -1,0 +1,157 @@
+# ==============================================================================
+# Modular Golden Path — Piece 4 of 4: ServiceNow CMDB Registration & Env Promotion
+# Day-2 governance template: picks an existing Catalog Component, optionally
+# publishes/updates its CI in ServiceNow via the 2-step `servicenow:cmdb:publish`
+# action, and opens a governed Bitbucket Pull Request promoting the image tag in
+# `<app>-deploy` (`values-edev.yaml` / `values-nprd.yaml` / `values-prd.yaml`).
+# ==============================================================================
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: modular-04-servicenow-and-promote
+  title: "4. Register ServiceNow CMDB & Promote Environment (GitOps PR)"
+  description: >
+    Piece 4 of the Modular Golden Path. Selects an existing Catalog Component,
+    optionally invokes the two-step ServiceNow CMDB publish action
+    (servicenow:cmdb:publish), and opens a Bitbucket Pull Request updating the
+    image tag on the service's <app>-deploy repository.
+  tags:
+    - modular
+    - step-4
+    - day-2
+    - servicenow
+    - promotion
+    - gitops
+    - bitbucket
+spec:
+  owner: group:default/platform-team
+  type: workflow
+
+  parameters:
+    - title: 1. Target Service & Environment Promotion
+      required:
+        - componentRef
+        - targetEnvironment
+        - imageTag
+        - bitbucketHost
+        - bitbucketProject
+      properties:
+        componentRef:
+          title: Application Component
+          type: string
+          ui:field: EntityPicker
+          ui:autofocus: true
+          ui:options:
+            catalogFilter:
+              - kind: Component
+            defaultKind: Component
+            defaultNamespace: default
+        targetEnvironment:
+          title: Target Environment Overlay
+          type: string
+          default: nprd
+          enum:
+            - edev
+            - nprd
+            - prd
+          enumNames:
+            - "EDEV (values-edev.yaml)"
+            - "NPRD (values-nprd.yaml)"
+            - "PRD (values-prd.yaml)"
+        imageTag:
+          title: Promoted Container Image Tag
+          type: string
+          default: "1.1.0"
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
+        bitbucketHost:
+          title: Bitbucket Data Center Host
+          type: string
+          default: bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+        bitbucketProject:
+          title: Bitbucket Project Key Hosting <app>-deploy
+          type: string
+          default: PLAT
+          enum:
+            - PLAT
+            - PAY
+            - RET
+
+    - title: 2. Change Governance & Optional 2-Step ServiceNow CMDB Registration
+      required:
+        - changeRequestNumber
+      properties:
+        changeRequestNumber:
+          title: ServiceNow Change Request Number
+          type: string
+          default: CHG0042100
+          pattern: '^CHG[0-9]{5,10}$'
+        registerInServiceNow:
+          title: Execute 2-Step ServiceNow CMDB Publish (servicenow:cmdb:publish)?
+          description: Enable once plugins.servicenowCmdb.enabled=true is configured in RHDH. Leave unchecked to test Bitbucket GitOps promotion on its own.
+          type: boolean
+          default: false
+
+  steps:
+    - id: fetch-entity
+      name: 1. Read Component Metadata from RHDH Catalog
+      action: catalog:fetch
+      input:
+        entityRef: ${{ parameters.componentRef }}
+
+    - id: register-cmdb
+      name: 2. Publish Entity to ServiceNow CMDB (2-Step Token + Publish)
+      if: ${{ parameters.registerInServiceNow }}
+      action: servicenow:cmdb:publish
+      input:
+        fallbackEntityId: ${{ parameters.componentRef }}
+        payload:
+          name: ${{ steps['fetch-entity'].output.entity.metadata.name }}
+          description: ${{ steps['fetch-entity'].output.entity.metadata.description or '' }}
+          owner: ${{ steps['fetch-entity'].output.entity.spec.owner or '' }}
+          environment: ${{ parameters.targetEnvironment }}
+          version: ${{ parameters.imageTag }}
+          change_request: ${{ parameters.changeRequestNumber }}
+          u_backstage_entity_id: ${{ parameters.componentRef }}
+
+    - id: fetch-env-values
+      name: 3. Fetch Target Environment Overlay from <app>-deploy
+      action: fetch:plain:file
+      input:
+        url: https://${{ parameters.bitbucketHost }}/projects/${{ parameters.bitbucketProject }}/repos/${{ steps['fetch-entity'].output.entity.metadata.name }}-deploy/browse/values-${{ parameters.targetEnvironment }}.yaml?at=refs/heads/main
+        targetPath: ./deploy-pr/values-${{ parameters.targetEnvironment }}.yaml
+
+    - id: append-promoted-image
+      name: 4. Set Promoted Image Tag in Environment Overlay
+      action: roadiehq:utils:fs:append
+      input:
+        path: ./deploy-pr/values-${{ parameters.targetEnvironment }}.yaml
+        content: |2
+
+            # Promoted via RHDH [${{ parameters.changeRequestNumber }}]
+            image:
+              tag: ${{ parameters.imageTag | dump }}
+
+    - id: open-promotion-pr
+      name: 5. Open Governed Promotion Pull Request in Bitbucket Data Center
+      action: publish:bitbucketServer:pull-request
+      input:
+        repoUrl: ${{ parameters.bitbucketHost }}?project=${{ parameters.bitbucketProject }}&repo=${{ steps['fetch-entity'].output.entity.metadata.name }}-deploy
+        branchName: promote/${{ parameters.targetEnvironment }}-${{ parameters.imageTag }}-${{ parameters.changeRequestNumber | lower }}
+        targetBranch: main
+        sourcePath: ./deploy-pr
+        title: "release(${{ parameters.targetEnvironment }}): promote ${{ steps['fetch-entity'].output.entity.metadata.name }} to ${{ parameters.imageTag }} [${{ parameters.changeRequestNumber }}]"
+        commitMessage: "release(${{ parameters.targetEnvironment }}): set image.tag=${{ parameters.imageTag }} [${{ parameters.changeRequestNumber }}]"
+        description: |
+          ## Environment Promotion Pull Request (`${{ parameters.targetEnvironment | upper }}`)
+          - **Component:** `${{ parameters.componentRef }}`
+          - **Promoted Image Tag:** `${{ parameters.imageTag }}`
+          - **ServiceNow Change Request:** `${{ parameters.changeRequestNumber }}`
+          - **ServiceNow CMDB Registration:** `${{ steps['register-cmdb'].output.entityId if parameters.registerInServiceNow else 'Skipped (GitOps-only run)' }}`
+
+  output:
+    links:
+      - title: Review Promotion Pull Request in Bitbucket
+        url: ${{ steps['open-promotion-pr'].output.pullRequestUrl }}
+      - title: Open Component in Catalog
+        icon: catalog
+        entityRef: ${{ parameters.componentRef }}
