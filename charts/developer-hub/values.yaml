@@ -426,8 +426,8 @@ plugins:
     enabled: true
     backendPackage: ./dynamic-plugins/dist/backstage-plugin-techdocs-backend-dynamic
     frontendPackage: ./dynamic-plugins/dist/backstage-plugin-techdocs
-    builder: local
-    publisher: local
+    builder: external
+    publisher: awsS3
 
   sonarqube:
     enabled: true

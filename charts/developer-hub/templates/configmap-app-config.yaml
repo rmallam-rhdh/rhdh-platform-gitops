@@ -284,6 +284,16 @@ data:
         runIn: local
       publisher:
         type: {{ .Values.plugins.techdocs.publisher | quote }}
+        {{- if eq .Values.plugins.techdocs.publisher "awsS3" }}
+        awsS3:
+          bucketName: ${TECHDOCS_BUCKET_NAME}
+          endpoint: https://${TECHDOCS_S3_HOST}
+          region: ${TECHDOCS_S3_REGION}
+          s3ForcePathStyle: true
+          credentials:
+            accessKeyId: ${TECHDOCS_S3_READ_ACCESS_KEY}
+            secretAccessKey: ${TECHDOCS_S3_READ_SECRET_KEY}
+        {{- end }}
     {{- end }}
     {{- if .Values.plugins.sonarqube.enabled }}
     sonarqube:
