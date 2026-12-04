@@ -194,11 +194,9 @@ spec:
       action: publish:bitbucketServer:pull-request
       input:
         repoUrl: ${{ parameters.gitopsBitbucketHost }}?project=${{ parameters.gitopsBitbucketProject }}&repo=${{ parameters.gitopsBitbucketRepo }}
-        branchName: rhdh/devspaces-user-${{ parameters.userSlug }}-${{ (parameters.repoUrl | parseRepoUrl).repo }}
+        sourceBranch: rhdh/devspaces-user-${{ parameters.userSlug }}-${{ (parameters.repoUrl | parseRepoUrl).repo }}
         targetBranch: ${{ parameters.gitopsTargetBranch }}
-        sourcePath: ./devspaces-ns-chart
         title: "feat(devspaces): provision namespace ${{ parameters.userSlug }}-devspaces-${{ parameters.namespaceSuffix }} for ${{ parameters.openShiftUser }}"
-        commitMessage: "feat(devspaces): add ${{ parameters.userSlug }} to values.yaml"
         description: |
           ## Automated Dev Spaces User Namespace & Workspace Provisioning
           - **OpenShift User:** `${{ parameters.openShiftUser }}` (`users.${{ parameters.userSlug }}`)

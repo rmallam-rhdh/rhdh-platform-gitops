@@ -118,13 +118,13 @@ spec:
       action: fetch:plain:file
       input:
         url: https://${{ parameters.bitbucketHost }}/projects/${{ parameters.bitbucketProject }}/repos/${{ steps['fetch-entity'].output.entity.metadata.name }}-deploy/browse/values-${{ parameters.targetEnvironment }}.yaml?at=refs/heads/main
-        targetPath: ./deploy-pr/values-${{ parameters.targetEnvironment }}.yaml
+        targetPath: ./values-${{ parameters.targetEnvironment }}.yaml
 
     - id: append-promoted-image
       name: 4. Set Promoted Image Tag in Environment Overlay
       action: roadiehq:utils:fs:append
       input:
-        path: ./deploy-pr/values-${{ parameters.targetEnvironment }}.yaml
+        path: ./values-${{ parameters.targetEnvironment }}.yaml
         content: |2
 
             # Promoted via RHDH [${{ parameters.changeRequestNumber }}]
@@ -136,11 +136,9 @@ spec:
       action: publish:bitbucketServer:pull-request
       input:
         repoUrl: ${{ parameters.bitbucketHost }}?project=${{ parameters.bitbucketProject }}&repo=${{ steps['fetch-entity'].output.entity.metadata.name }}-deploy
-        branchName: promote/${{ parameters.targetEnvironment }}-${{ parameters.imageTag }}-${{ parameters.changeRequestNumber | lower }}
+        sourceBranch: promote/${{ parameters.targetEnvironment }}-${{ parameters.imageTag }}-${{ parameters.changeRequestNumber | lower }}
         targetBranch: main
-        sourcePath: ./deploy-pr
         title: "release(${{ parameters.targetEnvironment }}): promote ${{ steps['fetch-entity'].output.entity.metadata.name }} to ${{ parameters.imageTag }} [${{ parameters.changeRequestNumber }}]"
-        commitMessage: "release(${{ parameters.targetEnvironment }}): set image.tag=${{ parameters.imageTag }} [${{ parameters.changeRequestNumber }}]"
         description: |
           ## Environment Promotion Pull Request (`${{ parameters.targetEnvironment | upper }}`)
           - **Component:** `${{ parameters.componentRef }}`

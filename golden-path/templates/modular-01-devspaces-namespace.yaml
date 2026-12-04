@@ -97,13 +97,13 @@ spec:
       action: fetch:plain:file
       input:
         url: https://${{ parameters.gitopsBitbucketHost }}/projects/${{ parameters.gitopsBitbucketProject }}/repos/${{ parameters.gitopsBitbucketRepo }}/browse/values.yaml?at=refs/heads/${{ parameters.gitopsTargetBranch }}
-        targetPath: ./ns-chart/values.yaml
+        targetPath: ./values.yaml
 
     - id: parse-values
       name: 2. Check if Developer Namespace Already Exists
       action: roadiehq:utils:fs:parse
       input:
-        path: ./ns-chart/values.yaml
+        path: ./values.yaml
         parser: yaml
 
     - id: append-user
@@ -111,7 +111,7 @@ spec:
       if: ${{ not steps['parse-values'].output.content.users[parameters.userSlug] }}
       action: roadiehq:utils:fs:append
       input:
-        path: ./ns-chart/values.yaml
+        path: ./values.yaml
         content: |2
 
             ${{ parameters.userSlug }}:
@@ -126,11 +126,9 @@ spec:
       action: publish:bitbucketServer:pull-request
       input:
         repoUrl: ${{ parameters.gitopsBitbucketHost }}?project=${{ parameters.gitopsBitbucketProject }}&repo=${{ parameters.gitopsBitbucketRepo }}
-        branchName: rhdh/devspaces-ns-${{ parameters.userSlug }}-${{ parameters.namespaceSuffix }}
+        sourceBranch: rhdh/devspaces-ns-${{ parameters.userSlug }}-${{ parameters.namespaceSuffix }}
         targetBranch: ${{ parameters.gitopsTargetBranch }}
-        sourcePath: ./ns-chart
         title: "feat(devspaces): provision namespace ${{ parameters.userSlug }}-devspaces-${{ parameters.namespaceSuffix }} for ${{ parameters.openShiftUser }}"
-        commitMessage: "feat(devspaces): add ${{ parameters.userSlug }} to values.yaml"
         description: |
           ## Dev Spaces Developer Namespace Request
           - **OpenShift User:** `${{ parameters.openShiftUser }}`
