@@ -96,7 +96,7 @@ spec:
       name: 1. Fetch values.yaml from devspaces-workspace-ns
       action: fetch:plain:file
       input:
-        url: https://${{ parameters.gitopsBitbucketHost }}/projects/${{ parameters.gitopsBitbucketProject }}/repos/${{ parameters.gitopsBitbucketRepo }}/browse/values.yaml?at=refs/heads/${{ parameters.gitopsTargetBranch }}
+        url: https://${{ parameters.gitopsBitbucketHost }}/projects/${{ parameters.gitopsBitbucketProject }}/repos/${{ parameters.gitopsBitbucketRepo }}/browse/values.yaml?at=${{ parameters.gitopsTargetBranch }}
         targetPath: ./values.yaml
 
     - id: parse-values

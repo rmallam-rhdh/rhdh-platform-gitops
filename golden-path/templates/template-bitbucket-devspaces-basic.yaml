@@ -118,14 +118,14 @@ spec:
       name: 1. Fetch Dev Spaces Helm values.yaml from Bitbucket Repo Root
       action: fetch:plain:file
       input:
-        url: https://${{ parameters.gitopsBitbucketHost }}/projects/${{ parameters.gitopsBitbucketProject }}/repos/${{ parameters.gitopsBitbucketRepo }}/browse/values.yaml?at=refs/heads/${{ parameters.gitopsTargetBranch }}
-        targetPath: ./devspaces-ns-chart/values.yaml
+        url: https://${{ parameters.gitopsBitbucketHost }}/projects/${{ parameters.gitopsBitbucketProject }}/repos/${{ parameters.gitopsBitbucketRepo }}/browse/values.yaml?at=${{ parameters.gitopsTargetBranch }}
+        targetPath: ./values.yaml
 
     - id: parse-devspaces-values
       name: 2. Parse values.yaml & Check User Namespace
       action: roadiehq:utils:fs:parse
       input:
-        path: ./devspaces-ns-chart/values.yaml
+        path: ./values.yaml
         parser: yaml
 
     - id: log-namespace-decision
@@ -170,12 +170,20 @@ spec:
         repoContentsUrl: ${{ steps['publish-bitbucket-repo'].output.repoContentsUrl }}
         catalogInfoPath: /catalog-info.yaml
 
+    - id: cleanup-app-workspace
+      name: 7. Remove ./app-repo Before Opening GitOps PR
+      if: ${{ not steps['parse-devspaces-values'].output.content.users[parameters.userSlug] }}
+      action: fs:delete
+      input:
+        files:
+          - app-repo
+
     - id: append-user-to-devspaces-values
-      name: 7. Append User Namespace & DevWorkspace to Helm values.yaml (Skipped if Found)
+      name: 8. Append User Namespace & DevWorkspace to Helm values.yaml (Skipped if Found)
       if: ${{ not steps['parse-devspaces-values'].output.content.users[parameters.userSlug] }}
       action: roadiehq:utils:fs:append
       input:
-        path: ./devspaces-ns-chart/values.yaml
+        path: ./values.yaml
         content: |2
 
             ${{ parameters.userSlug }}:
@@ -189,7 +197,7 @@ spec:
               runtimeCommand: "node server.js"
 
     - id: publish-devspaces-pr-bitbucket
-      name: 8. Open Bitbucket PR for Dev Spaces Helm Chart (Skipped if Found)
+      name: 9. Open Bitbucket PR for Dev Spaces Helm Chart (Skipped if Found)
       if: ${{ not steps['parse-devspaces-values'].output.content.users[parameters.userSlug] }}
       action: publish:bitbucketServer:pull-request
       input:

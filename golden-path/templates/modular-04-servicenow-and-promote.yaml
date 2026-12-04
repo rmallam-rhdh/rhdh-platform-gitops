@@ -117,7 +117,7 @@ spec:
       name: 3. Fetch Target Environment Overlay from <app>-deploy
       action: fetch:plain:file
       input:
-        url: https://${{ parameters.bitbucketHost }}/projects/${{ parameters.bitbucketProject }}/repos/${{ steps['fetch-entity'].output.entity.metadata.name }}-deploy/browse/values-${{ parameters.targetEnvironment }}.yaml?at=refs/heads/main
+        url: https://${{ parameters.bitbucketHost }}/projects/${{ parameters.bitbucketProject }}/repos/${{ steps['fetch-entity'].output.entity.metadata.name }}-deploy/browse/values-${{ parameters.targetEnvironment }}.yaml?at=main
         targetPath: ./values-${{ parameters.targetEnvironment }}.yaml
 
     - id: append-promoted-image
