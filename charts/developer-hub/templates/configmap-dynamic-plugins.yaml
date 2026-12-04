@@ -96,6 +96,23 @@ data:
 
       - package: {{ .Values.plugins.techdocs.backendPackage | quote }}
         disabled: {{ not .Values.plugins.techdocs.enabled }}
+        {{- if eq .Values.plugins.techdocs.publisher "awsS3" }}
+        pluginConfig:
+          techdocs:
+            builder: {{ .Values.plugins.techdocs.builder | quote }}
+            generator:
+              runIn: local
+            publisher:
+              type: awsS3
+              awsS3:
+                bucketName: ${TECHDOCS_BUCKET_NAME}
+                endpoint: https://${TECHDOCS_S3_HOST}
+                region: ${TECHDOCS_S3_REGION}
+                s3ForcePathStyle: true
+                credentials:
+                  accessKeyId: ${TECHDOCS_S3_READ_ACCESS_KEY}
+                  secretAccessKey: ${TECHDOCS_S3_READ_SECRET_KEY}
+        {{- end }}
       - package: {{ .Values.plugins.techdocs.frontendPackage | quote }}
         disabled: {{ not .Values.plugins.techdocs.enabled }}
 
