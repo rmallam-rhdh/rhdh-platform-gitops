@@ -65,8 +65,11 @@ ODF S3 authenticates via **S3 Access Key + Secret Key** (not AD groups directly 
 
 ## 4. Step 2 — Configure RHDH (`dynamic-plugins.yaml` & `app-config.yaml`)
 
-### 4.1 Enable TechDocs Dynamic Plugins (`dynamic-plugins.yaml`)
-Ensure both the TechDocs frontend and backend plugins are enabled (in RHDH 1.10 they are listed in `dynamic-plugins.default.yaml` — override with `disabled: false` or your internal OCI mirror):
+### 4.1 Enable TechDocs Dynamic Plugins & Override `pluginConfig` (`dynamic-plugins.yaml`)
+
+> **Critical RHDH 1.10 Finding (Verified Live):**
+> In RHDH 1.10, `dynamic-plugins.default.yaml` injects `techdocs: { builder: local, publisher: { type: local } }` into `app-config.dynamic-plugins.yaml`, which is loaded **after** `app-config.yaml` and silently overrides it!
+> If you only set `techdocs.publisher.type: awsS3` in `app-config.yaml`, RHDH will still log `Creating Local publisher for TechDocs`. You **must** also set `pluginConfig.techdocs` directly under `backstage-plugin-techdocs-backend` in `dynamic-plugins.yaml`:
 
 ```yaml
 plugins:
@@ -74,6 +77,21 @@ plugins:
     disabled: false
   - package: oci://registry.access.redhat.com/rhdh/backstage-plugin-techdocs-backend:{{inherit}}
     disabled: false
+    pluginConfig:
+      techdocs:
+        builder: external
+        generator:
+          runIn: local
+        publisher:
+          type: awsS3
+          awsS3:
+            bucketName: ${TECHDOCS_BUCKET_NAME}
+            endpoint: https://${TECHDOCS_S3_HOST}
+            region: ${TECHDOCS_S3_REGION}
+            s3ForcePathStyle: true
+            credentials:
+              accessKeyId: ${TECHDOCS_S3_READ_ACCESS_KEY}
+              secretAccessKey: ${TECHDOCS_S3_READ_SECRET_KEY}
 ```
 
 ### 4.2 Configure TechDocs in `app-config.yaml` (Same on DC1 & DC2, Local ODF Endpoint per DC)
@@ -144,7 +162,14 @@ Every repository publishing TechDocs needs:
 
 ---
 
-## 6. Step 4 — CloudBees / Jenkins Configuration (Dual-DC + Overwrite Protection)
+## 6. Step 4 — CloudBees / Jenkins Configuration (IDP Land, Dual-DC & Overwrite Protection)
+
+### 6.0 Where Should This Pipeline Run? (IDP Land vs App Team Controllers)
+**Run the TechDocs build & publish job in IDP land (on the central IDP CloudBees / Jenkins controller)** — do **not** distribute ODF S3 write credentials to application team controllers:
+- **Zero S3 write credentials in app-team space:** Even if a developer edits their `Jenkinsfile`, they cannot access `odf-techdocs-*-write-creds` or bypass the overwrite-protection check.
+- **Zero boilerplate in scaffolded app repos:** App repos only contain `catalog-info.yaml`, `mkdocs.yml`, and `docs/`.
+- **Central upgrades:** Updating `techdocs-cli`, `mkdocs-techdocs-core`, or DC1/DC2 ODF S3 endpoints happens in **one** pipeline instead of hundreds of app repos.
+- **Triggering:** Attach a Bitbucket webhook on scaffolded repos (on push to `main`) or invoke a single authenticated trigger call from the app team's pipeline passing `REPO_URL` and `BRANCH`.
 
 ### 6.1 Preventing Repo A from Overwriting Repo B's TechDocs
 TechDocs stores files in S3 under `<namespace>/<kind>/<entity-name>/` (for example `default/component/payments-service/`). If all repositories share one S3 write key, S3 alone cannot verify which Bitbucket repo owns `payments-service`.
@@ -288,8 +313,33 @@ mc mirror --overwrite --remove dc1/rhdh-techdocs-prod dc2/rhdh-techdocs-prod
 
 | Symptom | Root Cause | Fix |
 | :--- | :--- | :--- |
-| `ENOTFOUND <bucket>.s3-openshift-storage...` | Missing `s3ForcePathStyle: true` (AWS SDK using virtual-hosted bucket URL) | Set `s3ForcePathStyle: true` in `app-config.yaml` and pass `--awsS3ForcePathStyle` to `techdocs-cli publish` |
+| RHDH logs `Creating Local publisher for TechDocs` despite `app-config.yaml` having `awsS3` | `dynamic-plugins.default.yaml` sets `publisher.type: local` in `app-config.dynamic-plugins.yaml`, overriding `app-config.yaml` | Add `pluginConfig.techdocs` (`builder: external`, `publisher.type: awsS3`) directly under `backstage-plugin-techdocs-backend` in `dynamic-plugins.yaml` (Section 4.1) |
+| `ENOTFOUND <bucket>.s3-openshift-storage...` | Missing `s3ForcePathStyle: true` (AWS SDK using virtual-hosted bucket URL) | Set `s3ForcePathStyle: true` in `app-config.yaml` / `dynamic-plugins.yaml` and pass `--awsS3ForcePathStyle` to `techdocs-cli publish` |
 | `UNABLE_TO_VERIFY_LEAF_SIGNATURE` / `SELF_SIGNED_CERT_IN_CHAIN` | Internal CA cert on ODF S3 route not trusted by Node.js | Mount internal CA bundle and set `NODE_EXTRA_CA_CERTS` in both RHDH and the Jenkins agent |
 | TechDocs tab says **"No documentation found"** after publish | Case mismatch in `--entity` (must be all lowercase `default/component/<name>`) or `bucketRootPath` mismatch | Verify the S3 object key matches `<bucketRootPath>/<ns>/<kind>/<name>/index.html` in lowercase |
 | `AccessDenied` on RHDH TechDocs page | Read-only S3 key missing `s3:GetObject` or `s3:ListBucket` | Verify bucket policy grants `s3:GetObject` on `bucket/*` and `s3:ListBucket` on `bucket` |
 | `techdocs-cli generate` fails with `Cannot connect to Docker daemon` | Missing `--no-docker` flag on OpenShift CI agent | Always run `techdocs-cli generate --no-docker` inside the pre-baked `techdocs-builder` container image |
+
+---
+
+## 9. Live Verification Checklist (Validated in Lab)
+
+Confirm all 4 signals after deploying:
+
+1. **RHDH connects to S3 read-only on startup:**
+   ```bash
+   oc -n <rhdh-ns> logs deploy/<rhdh-deployment> -c backstage-backend | grep -iE "Creating .* publisher|Successfully connected to the AWS S3 bucket"
+   # Expected:
+   # techdocs info Creating AWS S3 Bucket publisher for TechDocs
+   # techdocs info Successfully connected to the AWS S3 bucket <bucket-name>.
+   ```
+2. **Central IDP job generates once and publishes to both DC1 & DC2 buckets:**
+   - Verify `techdocs-cli generate --no-docker` succeeds without Docker-in-Docker and `techdocs-cli publish --awsS3ForcePathStyle` uploads static files (`index.html`, `search/search_index.json`, `techdocs_metadata.json`, `assets/`) to both DC1 and DC2 buckets.
+3. **Overwrite-protection guard blocks spoofed repos:**
+   - Test with a repo URL whose name differs from `catalog-info.yaml`'s `metadata.name` — confirm the pipeline exits before calling `techdocs-cli publish`.
+4. **RHDH serves docs directly from S3 (`200 OK`) with zero build activity:**
+   ```bash
+   oc -n <rhdh-ns> logs deploy/<rhdh-deployment> -c backstage-backend | grep "/api/techdocs/static/docs/"
+   # Expected:
+   # "GET /api/techdocs/static/docs/default/component/<app>/search/search_index.json HTTP/1.1" 200
+   ```
