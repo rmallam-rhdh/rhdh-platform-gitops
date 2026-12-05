@@ -3,9 +3,22 @@ kind: Component
 metadata:
   name: ${{ values.appName }}
   description: ${{ values.appDescription }}
+  labels:
+    platform.idp/app-id: ${{ values.appId | default("APP-1001") | dump }}
   annotations:
     backstage.io/source-location: url:https://${{ values.bitbucketHost }}/projects/${{ values.bitbucketProject }}/repos/${{ values.appName }}/browse
     backstage.io/kubernetes-id: ${{ values.appName }}
+    argocd/app-selector: ${{ ("backstage-name=" + values.appName) | dump }}
+    platform.idp/app-id: ${{ values.appId | default("APP-1001") | dump }}
+    jira/project-key: ${{ values.jiraProjectKey | default("PLAT") | dump }}
+    pagerduty.com/service-id: ${{ values.pagerDutyServiceId | default("PDEFAULT") | dump }}
+    servicenow.com/support-group: ${{ values.serviceNowSupportGroup | default("Platform-Squad-L3") | dump }}
+    servicenow.com/entity-id: ${{ values.serviceNowEntityId | default("component:default/" + values.appName) | dump }}
+    jenkins.io/job-full-name: ${{ ((values.jenkinsFolder | default("platform")) + "/" + values.appName) | dump }}
+    sonarqube.org/project-key: ${{ values.sonarProjectKey | default(values.appName) | dump }}
+    vault.io/namespace: ${{ values.vaultNamespace | default("platform/nonprod") | dump }}
+    kiali.io/namespace: ${{ ((values.namespacePrefix | default("app")) + "-dev") | dump }}
+    dynatrace.com/dynatrace-entity-id: ${{ values.dynatraceEntityId | default("SERVICE-DEFAULT") | dump }}
     acme.io/devfile-path: devfile.yaml
     acme.io/devspaces-url: ${{ values.devSpacesBaseUrl }}
     acme.io/devspaces-namespace: ${{ values.workspaceNamespace }}
@@ -14,8 +27,8 @@ metadata:
     - bitbucket
     - devspaces
     - nodejs
-    - basic-test
+    - golden-path
 spec:
   type: service
-  lifecycle: experimental
+  lifecycle: production
   owner: ${{ values.ownerGroup }}

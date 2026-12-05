@@ -1,0 +1,212 @@
+# ==============================================================================
+# Golden Path Option A: Zero-Pollution Team Integration Auto-Resolution Template
+#
+# How It Works:
+#   - Developers select ONLY their Team (`ownerGroup` via EntityPicker) and
+#     type their new Service Name (`appName`).
+#   - ZERO per-team IDs are hardcoded in this template!
+#   - Step 1 (`catalog:fetch`) reads the selected `Group` entity from
+#     `golden-path/catalog/teams/<team>.yaml` and automatically resolves:
+#       * Bitbucket Project Key   (`platform.idp/bitbucket-project`)
+#       * Application ID          (`platform.idp/app-id`)
+#       * Jira Project Key        (`jira/project-key`)
+#       * PagerDuty Service ID    (`pagerduty.com/service-id`)
+#       * ServiceNow Group & CI   (`servicenow.com/support-group`, `servicenow.com/entity-id`)
+#       * Vault Namespace         (`vault.io/namespace`)
+#       * Jenkins Folder & K8s NS (`platform.idp/jenkins-folder`, `platform.idp/namespace-prefix`)
+#   - Checking "Override Team Integration Defaults?" reveals optional override
+#     inputs only when a service needs custom IDs.
+# ==============================================================================
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: template-team-defaults-option-a
+  title: "Create Service with Auto-Resolved Team Integrations (Option A)"
+  description: >
+    Selects an Owning Team Group from the Catalog and automatically populates
+    Bitbucket Project, Jira, PagerDuty, ServiceNow, Vault, Jenkins, and Namespace
+    annotations from the team's Group YAML — keeping the form minimal and
+    zero team IDs hardcoded in the template.
+  tags:
+    - modular
+    - option-a
+    - team-defaults
+    - bitbucket
+    - jira
+    - pagerduty
+    - servicenow
+spec:
+  owner: group:default/platform-team
+  type: service
+
+  parameters:
+    - title: 1. Team & Service Identity
+      required:
+        - ownerGroup
+        - appName
+        - appDescription
+      properties:
+        ownerGroup:
+          title: Owning Team
+          description: Select your team — Jira, PagerDuty, ServiceNow, Vault, and Bitbucket Project IDs are loaded automatically from your Team Group entity.
+          type: string
+          ui:field: EntityPicker
+          ui:autofocus: true
+          ui:options:
+            catalogFilter:
+              - kind: Group
+                spec.type: team
+            defaultKind: Group
+            defaultNamespace: default
+        appName:
+          title: Service Name (Repository Slug)
+          description: Lowercase DNS-safe service name (e.g. checkout-ledger-api).
+          type: string
+          pattern: '^[a-z0-9]([-a-z0-9]{0,40}[a-z0-9])?$'
+        appDescription:
+          title: Service Description
+          type: string
+          default: Microservice with team-inherited tool integrations
+        port:
+          title: Container HTTP Port
+          type: integer
+          default: 8080
+        overrideDefaults:
+          title: Override Team Tool IDs (Jira / PagerDuty / ServiceNow / Bitbucket)?
+          description: Leave unchecked to use your team's standard integration IDs from catalog/teams/<team>.yaml.
+          type: boolean
+          default: false
+      dependencies:
+        overrideDefaults:
+          oneOf:
+            - properties:
+                overrideDefaults:
+                  const: false
+            - properties:
+                overrideDefaults:
+                  const: true
+                bitbucketProjectOverride:
+                  title: Override Bitbucket Project Key
+                  type: string
+                appIdOverride:
+                  title: Override Application ID (APPID)
+                  type: string
+                jiraProjectOverride:
+                  title: Override Jira Project Key
+                  type: string
+                pagerDutyServiceIdOverride:
+                  title: Override PagerDuty Service ID
+                  type: string
+                serviceNowSupportGroupOverride:
+                  title: Override ServiceNow Support Group
+                  type: string
+                vaultNamespaceOverride:
+                  title: Override Vault Enterprise Namespace
+                  type: string
+
+    - title: 2. Platform Endpoints
+      required:
+        - bitbucketHost
+      properties:
+        bitbucketHost:
+          title: Bitbucket Data Center Host
+          type: string
+          default: bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+          ui:readonly: true
+        devSpacesUrl:
+          title: OpenShift Dev Spaces Base URL (optional)
+          type: string
+          default: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+        workspaceNamespace:
+          title: Developer Dev Spaces Namespace
+          type: string
+          default: cluster-admin-devspaces-r7k2m
+
+  steps:
+    - id: fetch-team
+      name: 1. Resolve Team Tool IDs from Catalog Group Entity
+      action: catalog:fetch
+      input:
+        entityRef: ${{ parameters.ownerGroup }}
+
+    - id: log-resolved-ids
+      name: 2. Log Resolved Team Integration Metadata
+      action: debug:log
+      input:
+        message: >-
+          Team '${{ parameters.ownerGroup }}' resolved integrations ->
+          BitbucketProject=${{ parameters.bitbucketProjectOverride or steps['fetch-team'].output.entity.metadata.annotations['platform.idp/bitbucket-project'] or 'PLAT' }},
+          Jira=${{ parameters.jiraProjectOverride or steps['fetch-team'].output.entity.metadata.annotations['jira/project-key'] or 'PLAT' }},
+          PagerDuty=${{ parameters.pagerDutyServiceIdOverride or steps['fetch-team'].output.entity.metadata.annotations['pagerduty.com/service-id'] or 'PDEFAULT' }},
+          ServiceNowGroup=${{ parameters.serviceNowSupportGroupOverride or steps['fetch-team'].output.entity.metadata.annotations['servicenow.com/support-group'] or 'Platform-Squad-L3' }},
+          VaultNS=${{ parameters.vaultNamespaceOverride or steps['fetch-team'].output.entity.metadata.annotations['vault.io/namespace'] or 'platform/nonprod' }}
+
+    - id: fetch-skeleton
+      name: 3. Render Skeleton with Auto-Resolved Team Annotations
+      action: fetch:template
+      input:
+        url: ../skeletons/skeleton-bitbucket-devspaces-basic
+        targetPath: ./app-src
+        values:
+          appName: ${{ parameters.appName }}
+          appDescription: ${{ parameters.appDescription }}
+          ownerGroup: ${{ parameters.ownerGroup }}
+          bitbucketHost: ${{ parameters.bitbucketHost }}
+          bitbucketProject: ${{ parameters.bitbucketProjectOverride or steps['fetch-team'].output.entity.metadata.annotations['platform.idp/bitbucket-project'] or 'PLAT' }}
+          appId: ${{ parameters.appIdOverride or steps['fetch-team'].output.entity.metadata.annotations['platform.idp/app-id'] or 'APP-1001' }}
+          jiraProjectKey: ${{ parameters.jiraProjectOverride or steps['fetch-team'].output.entity.metadata.annotations['jira/project-key'] or 'PLAT' }}
+          pagerDutyServiceId: ${{ parameters.pagerDutyServiceIdOverride or steps['fetch-team'].output.entity.metadata.annotations['pagerduty.com/service-id'] or 'PDEFAULT' }}
+          serviceNowSupportGroup: ${{ parameters.serviceNowSupportGroupOverride or steps['fetch-team'].output.entity.metadata.annotations['servicenow.com/support-group'] or 'Platform-Squad-L3' }}
+          serviceNowEntityId: ${{ steps['fetch-team'].output.entity.metadata.annotations['servicenow.com/entity-id'] or ('component:default/' + parameters.appName) }}
+          jenkinsFolder: ${{ steps['fetch-team'].output.entity.metadata.annotations['platform.idp/jenkins-folder'] or 'platform' }}
+          namespacePrefix: ${{ steps['fetch-team'].output.entity.metadata.annotations['platform.idp/namespace-prefix'] or 'app' }}
+          vaultNamespace: ${{ parameters.vaultNamespaceOverride or steps['fetch-team'].output.entity.metadata.annotations['vault.io/namespace'] or 'platform/nonprod' }}
+          dynatraceEntityId: ${{ steps['fetch-team'].output.entity.metadata.annotations['dynatrace.com/dynatrace-entity-id'] or 'SERVICE-DEFAULT' }}
+          sonarProjectKey: ${{ (parameters.jiraProjectOverride or steps['fetch-team'].output.entity.metadata.annotations['jira/project-key'] or 'PLAT') + '-' + parameters.appName }}
+          port: ${{ parameters.port }}
+          devSpacesBaseUrl: ${{ parameters.devSpacesUrl or 'https://devspaces.apps.example.com' }}
+          workspaceNamespace: ${{ parameters.workspaceNamespace or 'default-devspaces' }}
+
+    - id: publish
+      name: 4. Create Repository in Team's Bitbucket Project
+      action: publish:bitbucketServer
+      input:
+        repoUrl: ${{ parameters.bitbucketHost }}?project=${{ parameters.bitbucketProjectOverride or steps['fetch-team'].output.entity.metadata.annotations['platform.idp/bitbucket-project'] or 'PLAT' }}&repo=${{ parameters.appName }}
+        sourcePath: ./app-src
+        description: ${{ parameters.appDescription }}
+        defaultBranch: main
+        repoVisibility: private
+        gitCommitMessage: "feat: scaffold ${{ parameters.appName }} with ${{ parameters.ownerGroup }} team integrations"
+
+    - id: register
+      name: 5. Register Component in RHDH Catalog
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ steps['publish'].output.repoContentsUrl }}
+        catalogInfoPath: /catalog-info.yaml
+
+  output:
+    text:
+      - title: Auto-Resolved Team Tool Integrations
+        content: |
+          - **Owning Team:** `${{ parameters.ownerGroup }}`
+          - **Bitbucket Project:** `${{ parameters.bitbucketProjectOverride or steps['fetch-team'].output.entity.metadata.annotations['platform.idp/bitbucket-project'] or 'PLAT' }}`
+          - **Application ID:** `${{ parameters.appIdOverride or steps['fetch-team'].output.entity.metadata.annotations['platform.idp/app-id'] or 'APP-1001' }}`
+          - **Jira Project Key:** `${{ parameters.jiraProjectOverride or steps['fetch-team'].output.entity.metadata.annotations['jira/project-key'] or 'PLAT' }}`
+          - **PagerDuty Service ID:** `${{ parameters.pagerDutyServiceIdOverride or steps['fetch-team'].output.entity.metadata.annotations['pagerduty.com/service-id'] or 'PDEFAULT' }}`
+          - **ServiceNow Support Group:** `${{ parameters.serviceNowSupportGroupOverride or steps['fetch-team'].output.entity.metadata.annotations['servicenow.com/support-group'] or 'Platform-Squad-L3' }}`
+          - **Vault Namespace:** `${{ parameters.vaultNamespaceOverride or steps['fetch-team'].output.entity.metadata.annotations['vault.io/namespace'] or 'platform/nonprod' }}`
+    links:
+      - title: Repository
+        url: ${{ steps['publish'].output.repoContentsUrl }}
+      - title: Open in catalog
+        icon: catalog
+        entityRef: ${{ steps['register'].output.entityRef }}
+      - title: Dev Spaces dashboard
+        icon: dashboard
+        if: ${{ parameters.devSpacesUrl }}
+        url: ${{ ((parameters.devSpacesUrl or '') | replace(r/\/+$/, '')) + '/dashboard/' }}
+      - title: Open generated devfile in Dev Spaces
+        icon: code
+        if: ${{ parameters.devSpacesUrl }}
+        url: ${{ ((parameters.devSpacesUrl or '') | replace(r/\/+$/, '')) + '/#https://' + parameters.bitbucketHost + '/scm/' + ((parameters.bitbucketProjectOverride or steps['fetch-team'].output.entity.metadata.annotations['platform.idp/bitbucket-project'] or 'PLAT') | lower) + '/' + parameters.appName + '.git' }}

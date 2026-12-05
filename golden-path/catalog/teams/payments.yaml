@@ -1,5 +1,6 @@
 # Payments Team Umbrella Ownership Group (100% Flat AD/LDAP Architecture)
-# Links flat LDAP/AD Read-Only (-ro) and Read-Write (-rw) groups to a single team owner.
+# Links flat LDAP/AD Read-Only (-ro) and Read-Write (-rw) groups to a single team owner,
+# and stores team-level tool integration IDs consumed automatically by Golden Path templates.
 ---
 apiVersion: backstage.io/v1alpha1
 kind: Group
@@ -8,6 +9,17 @@ metadata:
   namespace: default
   title: Payments Team
   description: "Payments Team Umbrella Ownership Group (Git-defined Group linking flat LDAP groups team-payments-ro and team-payments-rw)"
+  annotations:
+    platform.idp/app-id: "APP-PAY-100"
+    platform.idp/bitbucket-project: "PAY"
+    platform.idp/namespace-prefix: "payments"
+    platform.idp/jenkins-folder: "payments"
+    jira/project-key: "PAY"
+    pagerduty.com/service-id: "PPAY001"
+    servicenow.com/support-group: "Payments-Squad-L3"
+    servicenow.com/entity-id: "SN-CI-PAYMENTS"
+    vault.io/namespace: "payments/nonprod"
+    dynatrace.com/dynatrace-entity-id: "SERVICE-PAYMENTS-001"
 spec:
   type: team
   profile:
@@ -23,6 +35,17 @@ metadata:
   namespace: default
   title: Payments Team (Enterprise Naming)
   description: "Payments Umbrella Ownership Group (links flat AD rhdh-payments-ro and rhdh-payments-rw)"
+  annotations:
+    platform.idp/app-id: "APP-PAY-100"
+    platform.idp/bitbucket-project: "PAY"
+    platform.idp/namespace-prefix: "payments"
+    platform.idp/jenkins-folder: "payments"
+    jira/project-key: "PAY"
+    pagerduty.com/service-id: "PPAY001"
+    servicenow.com/support-group: "Payments-Squad-L3"
+    servicenow.com/entity-id: "SN-CI-PAYMENTS"
+    vault.io/namespace: "payments/nonprod"
+    dynatrace.com/dynatrace-entity-id: "SERVICE-PAYMENTS-001"
 spec:
   type: team
   profile:

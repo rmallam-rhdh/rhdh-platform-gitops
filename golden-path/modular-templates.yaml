@@ -21,5 +21,6 @@ spec:
   targets:
     - ./templates/modular-01-devspaces-namespace.yaml
     - ./templates/modular-02-app-code-repo.yaml
+    - ./templates/template-team-defaults-option-a.yaml
     - ./templates/modular-03-app-deploy-chart.yaml
     - ./templates/modular-04-servicenow-and-promote.yaml
