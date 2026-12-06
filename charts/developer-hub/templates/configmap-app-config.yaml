@@ -404,6 +404,10 @@ data:
             Content-Type: application/json
           allowedMethods: [GET]
         {{- end }}
+        /developer-hub:
+          target: https://raw.githubusercontent.com/rmallam-rhdh/rhdh-platform-gitops/main/charts/developer-hub/files/quick-access-links.json
+          changeOrigin: true
+          allowedMethods: [GET]
         {{- if .Values.plugins.jenkins.enabled }}
         /jenkins/api:
           target: {{ .Values.plugins.jenkins.proxyTarget | quote }}

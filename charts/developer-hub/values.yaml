@@ -178,6 +178,7 @@ permission:
     - argocd
     - techdocs
     - sonarqube
+    - adoption-insights
   # Onboard application teams simply by listing their synced LDAP group names here.
   # templates/configmap-rbac.yaml automatically renders the Casbin `g, group:default/<name>, ...` lines.
   teamGroups:
@@ -211,6 +212,10 @@ permission:
     p, role:default/team-editor, kubernetes.clusters.read, read, allow
     p, role:default/team-editor, kubernetes.resources.read, read, allow
     p, role:default/team-editor, argocd.view.read, read, allow
+
+    # Role 3: Platform Team — ONLY Platform Team sees Administration -> Adoption Insights (including Licensed Users)
+    p, role:default/platform-admin, adoption-insights.events.read, read, allow
+    g, group:default/platform-team, role:default/platform-admin
   conditionalPoliciesYaml: |
     ---
     result: CONDITIONAL

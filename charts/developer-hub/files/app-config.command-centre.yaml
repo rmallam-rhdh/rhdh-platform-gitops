@@ -471,3 +471,103 @@ dynamicPlugins:
           title: API
           mountPoint: entity.page.api
           priority: -1
+
+    # ── 7. Dynamic Home Page Bento Dashboard (App Teams + Per-User Customize) ──
+    red-hat-developer-hub.backstage-plugin-dynamic-home-page:
+      mountPoints:
+        - mountPoint: home.page/cards
+          importName: SearchBar
+          config:
+            id: searchbar
+            title: Search
+            layouts:
+              xl: { w: 12, h: 2, x: 0, y: 0 }
+              lg: { w: 12, h: 2, x: 0, y: 0 }
+              md: { w: 12, h: 2, x: 0, y: 0 }
+              sm: { w: 12, h: 2, x: 0, y: 0 }
+              xs: { w: 12, h: 2, x: 0, y: 0 }
+              xxs: { w: 12, h: 2, x: 0, y: 0 }
+        - mountPoint: home.page/cards
+          importName: TemplateSection
+          config:
+            id: rhdh-template-section
+            title: Major Golden Path Templates
+            layouts:
+              xl: { w: 12, h: 5, x: 0, y: 2 }
+              lg: { w: 12, h: 5, x: 0, y: 2 }
+              md: { w: 12, h: 5, x: 0, y: 2 }
+              sm: { w: 12, h: 5, x: 0, y: 2 }
+              xs: { w: 12, h: 7, x: 0, y: 2 }
+              xxs: { w: 12, h: 12, x: 0, y: 2 }
+        - mountPoint: home.page/cards
+          importName: QuickAccessCard
+          config:
+            id: quickaccess-card
+            title: Quick Access
+            layouts:
+              xl: { w: 6, h: 6, x: 0, y: 7 }
+              lg: { w: 6, h: 6, x: 0, y: 7 }
+              md: { w: 6, h: 6, x: 0, y: 7 }
+              sm: { w: 12, h: 6, x: 0, y: 7 }
+              xs: { w: 12, h: 6, x: 0, y: 9 }
+              xxs: { w: 12, h: 6, x: 0, y: 14 }
+        - mountPoint: home.page/cards
+          importName: CatalogStarredEntitiesCard
+          config:
+            id: catalog-starred-entities-card
+            title: My Starred Favorites
+            layouts:
+              xl: { w: 6, h: 6, x: 6, y: 7 }
+              lg: { w: 6, h: 6, x: 6, y: 7 }
+              md: { w: 6, h: 6, x: 6, y: 7 }
+              sm: { w: 12, h: 6, x: 0, y: 13 }
+              xs: { w: 12, h: 6, x: 0, y: 15 }
+              xxs: { w: 12, h: 6, x: 0, y: 20 }
+        - mountPoint: home.page/cards
+          importName: TopVisitedCard
+          config:
+            id: top-visited-card
+            title: Top Visited
+            layouts:
+              xl: { w: 6, h: 5, x: 0, y: 13 }
+              lg: { w: 6, h: 5, x: 0, y: 13 }
+              md: { w: 6, h: 5, x: 0, y: 13 }
+              sm: { w: 12, h: 5, x: 0, y: 19 }
+              xs: { w: 12, h: 5, x: 0, y: 21 }
+              xxs: { w: 12, h: 5, x: 0, y: 26 }
+        - mountPoint: home.page/cards
+          importName: RecentlyVisitedCard
+          config:
+            id: recently-visited-card
+            title: Recently Visited
+            layouts:
+              xl: { w: 6, h: 5, x: 6, y: 13 }
+              lg: { w: 6, h: 5, x: 6, y: 13 }
+              md: { w: 6, h: 5, x: 6, y: 13 }
+              sm: { w: 12, h: 5, x: 0, y: 24 }
+              xs: { w: 12, h: 5, x: 0, y: 26 }
+              xxs: { w: 12, h: 5, x: 0, y: 31 }
+        - mountPoint: home.page/cards
+          importName: EntitySection
+          config:
+            id: rhdh-entity-section
+            title: Software Catalog
+            layouts:
+              xl: { w: 8, h: 6, x: 0, y: 18 }
+              lg: { w: 8, h: 6, x: 0, y: 18 }
+              md: { w: 8, h: 6, x: 0, y: 18 }
+              sm: { w: 12, h: 6, x: 0, y: 29 }
+              xs: { w: 12, h: 7, x: 0, y: 31 }
+              xxs: { w: 12, h: 8, x: 0, y: 36 }
+        - mountPoint: home.page/cards
+          importName: FeaturedDocsCard
+          config:
+            id: featured-docs-card
+            title: Featured TechDocs
+            layouts:
+              xl: { w: 4, h: 6, x: 8, y: 18 }
+              lg: { w: 4, h: 6, x: 8, y: 18 }
+              md: { w: 4, h: 6, x: 8, y: 18 }
+              sm: { w: 12, h: 5, x: 0, y: 35 }
+              xs: { w: 12, h: 5, x: 0, y: 38 }
+              xxs: { w: 12, h: 5, x: 0, y: 44 }
