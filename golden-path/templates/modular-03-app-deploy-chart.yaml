@@ -119,11 +119,14 @@ spec:
         entityRef: ${{ parameters.componentRef }}
 
     - id: render-deploy-chart
-      name: 2. Render Standalone <app>-deploy Helm Chart
+      name: 2. Render Standalone <app>-deploy Helm Chart (Self-Contained Skeleton)
       action: fetch:template
       input:
-        url: ../app-deploy-chart
+        url: ../skeletons/skeleton-service-deploy
         targetPath: ./deploy-chart
+        # Keep Helm Go-template files verbatim so Scaffolder only renders Chart.yaml & values*.yaml
+        copyWithoutTemplating:
+          - templates/*.yaml
         values:
           appName: ${{ steps['fetch-entity'].output.entity.metadata.name }}
           appDescription: ${{ steps['fetch-entity'].output.entity.metadata.description or 'Managed microservice' }}

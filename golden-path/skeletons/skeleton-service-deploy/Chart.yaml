@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ${{ values.appName }}-deploy
+description: "${{ values.appDescription }} — Standalone Argo CD Helm Deployment Chart (Service Mesh + Venafi TLS)"
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

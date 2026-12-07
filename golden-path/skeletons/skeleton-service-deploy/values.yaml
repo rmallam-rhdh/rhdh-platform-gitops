@@ -1,0 +1,62 @@
+# ==============================================================================
+# Standalone Application Deployment Chart Values (`${{ values.appName }}-deploy`)
+# Self-contained Helm chart (no external Helm repo dependencies) for Argo CD.
+# Environment overrides live in values-edev.yaml, values-nprd.yaml, values-prd.yaml.
+# ==============================================================================
+name: ${{ values.appName }}
+appId: ${{ values.appId | default("APP-2048") | dump }}
+ownerGroup: ${{ values.groupName | default("group:default/developers") | dump }}
+namespace: ${{ values.targetNamespace }}
+
+replicaCount: 1
+
+image:
+  repository: ${{ values.bootstrapImageRepo | default("registry.access.redhat.com/ubi9/nodejs-20-minimal") }}
+  tag: ${{ values.bootstrapImageTag | default("latest") | dump }}
+  pullPolicy: IfNotPresent
+
+service:
+  port: ${{ values.port }}
+  healthCheckPath: /health
+
+resources:
+  requests:
+    cpu: ${{ "100m" if values.runtimeType == "quarkus" else "50m" }}
+    memory: ${{ "256Mi" if values.runtimeType == "quarkus" else "128Mi" }}
+  limits:
+    cpu: ${{ "500m" if values.runtimeType == "quarkus" else "250m" }}
+    memory: ${{ "512Mi" if values.runtimeType == "quarkus" else "256Mi" }}
+
+# Team-Owned Venafi TLS Certificate & Cross-Namespace ReferenceGrant
+# Set enabled: false on sibling services sharing the namespace TLS secret.
+tls:
+  certificate:
+    enabled: ${{ values.enableTeamCertificate | default(true) }}
+    name: ${{ values.targetNamespace }}-cert
+    secretName: ${{ values.targetNamespace }}-tls
+    commonName: ${{ values.teamIngressHost | default(values.targetNamespace + "." + values.clusterBaseDomain) | dump }}
+    dnsNames:
+      - ${{ values.teamIngressHost | default(values.targetNamespace + "." + values.clusterBaseDomain) | dump }}
+    duration: 2160h
+    renewBefore: 360h
+    issuerRef:
+      name: ${{ values.venafiIssuerName | default("enterprise-venafi-issuer") | dump }}
+      kind: ${{ values.venafiIssuerKind | default("ClusterIssuer") | dump }}
+      group: cert-manager.io
+  referenceGrant:
+    enabled: ${{ values.enableTeamCertificate | default(true) }}
+    name: allow-shared-gw-tls
+
+# Istio Ambient Mesh + Shared Gateway + Path-Based HTTPRoute
+mesh:
+  enabled: true
+  denyAll: true
+  gateway:
+    name: ${{ values.sharedGatewayName | default("shared-gw") | dump }}
+    namespace: ${{ values.sharedGatewayNamespace | default("gw-ingress") | dump }}
+  httpRoute:
+    enabled: true
+    host: ${{ values.teamIngressHost | default(values.targetNamespace + "." + values.clusterBaseDomain) | dump }}
+    pathPrefix: ${{ values.routePathPrefix | default("/" + values.appName) | dump }}
+    rewritePrefix: "/"
+    requestTimeout: 30s

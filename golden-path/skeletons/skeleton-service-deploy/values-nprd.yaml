@@ -1,0 +1,4 @@
+# NPRD Environment Overrides (Argo CD valueFiles: [values.yaml, values-nprd.yaml])
+replicaCount: 2
+image:
+  tag: "1.0.0-rc1"

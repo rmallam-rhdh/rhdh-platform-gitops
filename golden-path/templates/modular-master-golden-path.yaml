@@ -254,12 +254,15 @@ spec:
 
     # ── Piece 3: Standalone <app>-deploy Helm Chart Repository ──
     - id: render-deploy-chart
-      name: "3a. [Piece 3] Render Standalone <app>-deploy Helm Chart"
+      name: "3a. [Piece 3] Render Standalone <app>-deploy Helm Chart (Self-Contained Skeleton)"
       if: ${{ parameters.enableDeployChart }}
       action: fetch:template
       input:
-        url: ../app-deploy-chart
+        url: ../skeletons/skeleton-service-deploy
         targetPath: ./deploy-chart
+        # Keep Helm Go-template files verbatim so Scaffolder only renders Chart.yaml & values*.yaml
+        copyWithoutTemplating:
+          - templates/*.yaml
         values:
           appName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
           appDescription: ${{ parameters.appDescription }}

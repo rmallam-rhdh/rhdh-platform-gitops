@@ -1,0 +1,23 @@
+{{- if and .Values.mesh.enabled .Values.mesh.denyAll }}
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: {{ .Values.name }}-allow-shared-gateway
+  namespace: {{ .Values.namespace }}
+  labels:
+    app: {{ .Values.name }}
+spec:
+  selector:
+    matchLabels:
+      app: {{ .Values.name }}
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            namespaces:
+              - {{ .Values.mesh.gateway.namespace | quote }}
+      to:
+        - operation:
+            ports:
+              - {{ .Values.service.port | quote }}
+{{- end }}

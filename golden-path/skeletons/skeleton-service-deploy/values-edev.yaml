@@ -1,0 +1,4 @@
+# EDEV Environment Overrides (Argo CD valueFiles: [values.yaml, values-edev.yaml])
+replicaCount: 1
+image:
+  tag: "edev-latest"
