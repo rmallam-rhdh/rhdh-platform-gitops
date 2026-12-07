@@ -49,13 +49,14 @@ spec:
           default: Basic Bitbucket + Dev Spaces scaffolding test service
         ownerGroup:
           title: Owner Group
+          description: Select your Team Group from the RHDH Catalog.
           type: string
-          default: group:default/developers
-          enum:
-            - group:default/developers
-            - group:default/platform-team
-            - group:default/team-payments
-            - group:default/team-retail
+          default: group:default/team-payments
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+              spec.type: team
 
     - title: 2. Dev Spaces User Namespace Helm Check & Bitbucket GitOps PR
       required:
