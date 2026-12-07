@@ -1,0 +1,331 @@
+---
+# ==============================================================================
+# Master Golden Path Template — Clubs All 4 Modular Pieces Into One Wizard
+#
+# Reads global platform settings automatically from:
+#   resource:default/golden-path-organisation-settings  (Step 1: catalog:fetch)
+# Reads team-specific metadata automatically from:
+#   selected Team Group via OwnerPicker                 (Step 2: catalog:fetch)
+#
+# Modular Pieces Clubbed Together (each toggleable):
+#   Piece 1: Dev Spaces Developer Namespace GitOps PR (devspaces-workspace-ns)
+#   Piece 2: Application Source Repository (<app> — Code + Devfile + Catalog)
+#   Piece 3: Standalone Deployment Chart Repo (<app>-deploy — EDEV/NPRD/PRD)
+#   Piece 4: ServiceNow CMDB Registration (servicenow:cmdb:publish)
+# ==============================================================================
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: modular-master-golden-path
+  title: "Master Golden Path — Full Stack (App + Deploy Chart + Dev Spaces + ServiceNow)"
+  description: >
+    All-in-one Golden Path clubbing Modular Pieces 1–4 into a single wizard with
+    optional toggles. Automatically loads global organisation settings from
+    resource:default/golden-path-organisation-settings and team defaults from
+    the selected Team Group — zero infrastructure URLs for developers to type.
+  tags:
+    - golden-path
+    - master
+    - modular
+    - bitbucket
+    - devspaces
+    - service-mesh
+    - servicenow
+    - recommended
+spec:
+  owner: group:default/platform-team
+  type: service
+
+  parameters:
+    - title: 1. Application & Owning Team
+      required:
+        - repoUrl
+        - runtimeType
+        - appDescription
+        - ownerGroup
+      properties:
+        repoUrl:
+          title: Bitbucket Data Center Repository
+          description: Select Bitbucket project key and new microservice name.
+          type: string
+          ui:field: RepoUrlPicker
+          ui:autofocus: true
+          ui:options:
+            allowedHosts:
+              - bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+            allowedProjects:
+              - PLAT
+              - PAY
+              - RET
+        runtimeType:
+          title: Application Runtime
+          type: string
+          default: nodejs
+          enum:
+            - nodejs
+            - quarkus
+          enumNames:
+            - "Node.js 20 Service (UBI9 + Devfile)"
+            - "Quarkus Java 21 Service (Maven / UBI9 + Devfile)"
+        appDescription:
+          title: Service Description
+          type: string
+          default: Enterprise microservice scaffolded via RHDH Master Golden Path
+        ownerGroup:
+          title: Owning Team Group
+          description: Loads team defaults (APPID, namespace prefix, Jira, Vault, ServiceNow) from the Catalog.
+          type: string
+          default: group:default/team-payments
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+              spec.type: team
+        port:
+          title: Container HTTP Port
+          type: integer
+          default: 8080
+
+    - title: 2. Select Modular Pieces to Run
+      properties:
+        enableDevSpacesNamespace:
+          title: "Piece 1: Check / Provision Dev Spaces Developer Namespace (GitOps PR)"
+          type: boolean
+          default: true
+        openShiftUser:
+          title: Developer OpenShift Username (che.eclipse.org/username)
+          type: string
+          default: dev-user1
+        userSlug:
+          title: Developer Key in devspaces-workspace-ns/values.yaml
+          type: string
+          default: dev-user1
+          pattern: '^[a-z0-9]([-a-z0-9]{0,20}[a-z0-9])?$'
+        namespaceSuffix:
+          title: Namespace Suffix (Used ONLY if userSlug is not yet in values.yaml)
+          type: string
+          default: k9m2x
+          pattern: '^[a-z0-9]{4,8}$'
+
+        enableDeployChart:
+          title: "Piece 3: Create Standalone <app>-deploy Helm Chart Repo (EDEV/NPRD/PRD + Mesh + TLS)"
+          type: boolean
+          default: true
+        enableTeamCertificate:
+          title: Create Team Venafi Certificate & ReferenceGrant in <app>-deploy?
+          description: Enable on the first service in the team namespace; uncheck for sibling path-routed services.
+          type: boolean
+          default: true
+        routePathPrefix:
+          title: HTTPRoute Path Prefix (leave empty to default to /<app-name>)
+          type: string
+          default: ""
+
+        enableServiceNow:
+          title: "Piece 4: Register Component in ServiceNow CMDB (servicenow:cmdb:publish)"
+          type: boolean
+          default: false
+        changeRequestNumber:
+          title: ServiceNow Change Request Number (if Piece 4 enabled)
+          type: string
+          default: CHG0042100
+
+  steps:
+    # ── 0. Load Global Organisation Settings & Owning Team Group ──
+    - id: settings
+      name: 0a. Load Global Organisation Settings (resource:default/golden-path-organisation-settings)
+      action: catalog:fetch
+      input:
+        entityRef: resource:default/golden-path-organisation-settings
+
+    - id: fetch-team
+      name: 0b. Load Owning Team Metadata from RHDH Catalog
+      action: catalog:fetch
+      input:
+        entityRef: ${{ parameters.ownerGroup }}
+
+    # ── Piece 1: Dev Spaces Developer Namespace Check & GitOps PR ──
+    - id: fetch-devspaces-values
+      name: "1a. [Piece 1] Fetch values.yaml from Dev Spaces Namespace Repo"
+      if: ${{ parameters.enableDevSpacesNamespace }}
+      action: fetch:plain:file
+      input:
+        url: https://${{ steps.settings.output.entity.spec.bitbucketHost }}/projects/${{ steps.settings.output.entity.spec.devspacesGitopsProject }}/repos/${{ steps.settings.output.entity.spec.devspacesGitopsRepo }}/browse/values.yaml?at=refs/heads/${{ steps.settings.output.entity.spec.devspacesGitopsBranch }}
+        targetPath: ./devspaces-ns/values.yaml
+
+    - id: parse-devspaces-values
+      name: "1b. [Piece 1] Check if Developer Namespace Already Exists"
+      if: ${{ parameters.enableDevSpacesNamespace }}
+      action: roadiehq:utils:fs:parse
+      input:
+        path: ./devspaces-ns/values.yaml
+        parser: yaml
+
+    - id: append-devspaces-user
+      name: "1c. [Piece 1] Append New Developer to values.yaml (Skipped if Exists)"
+      if: ${{ parameters.enableDevSpacesNamespace and (not steps['parse-devspaces-values'].output.content.users[parameters.userSlug]) }}
+      action: roadiehq:utils:fs:append
+      input:
+        path: ./devspaces-ns/values.yaml
+        content: |2
+
+            ${{ parameters.userSlug }}:
+              openShiftUser: ${{ parameters.openShiftUser | dump }}
+              namespace: ${{ (parameters.userSlug + "-devspaces-" + parameters.namespaceSuffix) | dump }}
+              appId: ${{ (steps['fetch-team'].output.entity.metadata.annotations['platform.idp/app-id'] | default('APP-1000')) | dump }}
+              groupName: ${{ parameters.ownerGroup | dump }}
+              initialAppName: ${{ (parameters.repoUrl | parseRepoUrl).repo | dump }}
+              initialAppRepoUrl: ${{ ("https://" + (parameters.repoUrl | parseRepoUrl).host + "/scm/" + ((parameters.repoUrl | parseRepoUrl).project | lower) + "/" + (parameters.repoUrl | parseRepoUrl).repo + ".git") | dump }}
+              initialAppPort: ${{ parameters.port }}
+              runtimeCommand: ${{ ('node server.js' if parameters.runtimeType === 'nodejs' else 'mvn quarkus:dev') | dump }}
+
+    - id: publish-devspaces-pr
+      name: "1d. [Piece 1] Open Bitbucket PR for Dev Spaces Namespace (Skipped if Exists)"
+      if: ${{ parameters.enableDevSpacesNamespace and (not steps['parse-devspaces-values'].output.content.users[parameters.userSlug]) }}
+      action: publish:bitbucketServer:pull-request
+      input:
+        repoUrl: ${{ steps.settings.output.entity.spec.bitbucketHost }}?project=${{ steps.settings.output.entity.spec.devspacesGitopsProject }}&repo=${{ steps.settings.output.entity.spec.devspacesGitopsRepo }}
+        branchName: rhdh/devspaces-user-${{ parameters.userSlug }}-${{ (parameters.repoUrl | parseRepoUrl).repo }}
+        targetBranch: ${{ steps.settings.output.entity.spec.devspacesGitopsBranch }}
+        sourcePath: ./devspaces-ns
+        title: "feat(devspaces): provision namespace ${{ parameters.userSlug }}-devspaces-${{ parameters.namespaceSuffix }} for ${{ parameters.openShiftUser }}"
+        commitMessage: "feat(devspaces): add ${{ parameters.userSlug }} to values.yaml"
+        description: "Automated Dev Spaces developer namespace provisioning via Master Golden Path."
+
+    # ── Piece 2: Application Source Code Repository + Catalog Registration ──
+    - id: fetch-nodejs-skeleton
+      name: "2a. [Piece 2] Render Node.js 20 + Devfile Skeleton"
+      if: ${{ parameters.runtimeType === 'nodejs' }}
+      action: fetch:template
+      input:
+        url: ../skeletons/skeleton-bitbucket-devspaces-basic
+        targetPath: ./app-src
+        values:
+          appName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          appDescription: ${{ parameters.appDescription }}
+          ownerGroup: ${{ parameters.ownerGroup }}
+          bitbucketHost: ${{ (parameters.repoUrl | parseRepoUrl).host }}
+          bitbucketProject: ${{ (parameters.repoUrl | parseRepoUrl).project }}
+          port: ${{ parameters.port }}
+          devSpacesBaseUrl: ${{ steps.settings.output.entity.spec.devSpacesUrl }}
+          workspaceNamespace: ${{ steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace if (parameters.enableDevSpacesNamespace and steps['parse-devspaces-values'].output.content.users[parameters.userSlug]) else (parameters.userSlug + '-devspaces-' + parameters.namespaceSuffix) }}
+
+    - id: fetch-quarkus-skeleton
+      name: "2a. [Piece 2] Render Quarkus Java 21 + Devfile Skeleton"
+      if: ${{ parameters.runtimeType === 'quarkus' }}
+      action: fetch:template
+      input:
+        url: ../skeletons/skeleton-quarkus-golden-path
+        targetPath: ./app-src
+        values:
+          appName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          appDescription: ${{ parameters.appDescription }}
+          appId: ${{ steps['fetch-team'].output.entity.metadata.annotations['platform.idp/app-id'] | default('APP-1000') }}
+          groupName: ${{ parameters.ownerGroup }}
+          systemName: ${{ (parameters.repoUrl | parseRepoUrl).project | lower }}
+          javaPackage: com.acme.service
+          javaPackagePath: com/acme/service
+          port: ${{ parameters.port }}
+          gitOwner: ${{ (parameters.repoUrl | parseRepoUrl).project }}
+          gitopsRepo: ${{ (parameters.repoUrl | parseRepoUrl).repo }}-deploy
+          gitopsProdBranch: main
+          devNamespace: ${{ (steps['fetch-team'].output.entity.metadata.annotations['platform.idp/namespace-prefix'] | default('apps')) + '-edev' }}
+          prodNamespace: ${{ (steps['fetch-team'].output.entity.metadata.annotations['platform.idp/namespace-prefix'] | default('apps')) + '-prd' }}
+          devSpacesBaseUrl: ${{ steps.settings.output.entity.spec.devSpacesUrl }}
+          workspaceNamespace: ${{ steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace if (parameters.enableDevSpacesNamespace and steps['parse-devspaces-values'].output.content.users[parameters.userSlug]) else (parameters.userSlug + '-devspaces-' + parameters.namespaceSuffix) }}
+
+    - id: publish-app-code
+      name: "2b. [Piece 2] Create & Push Application Repository in Bitbucket"
+      action: publish:bitbucketServer
+      input:
+        repoUrl: ${{ parameters.repoUrl }}
+        sourcePath: ./app-src
+        description: "${{ parameters.appDescription }} (Source Code)"
+        defaultBranch: main
+        repoVisibility: private
+        gitCommitMessage: "feat: initial scaffold for ${{ (parameters.repoUrl | parseRepoUrl).repo }}"
+
+    - id: register-catalog
+      name: "2c. [Piece 2] Register Component in RHDH Catalog"
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ steps['publish-app-code'].output.repoContentsUrl }}
+        catalogInfoPath: /catalog-info.yaml
+
+    # ── Piece 3: Standalone <app>-deploy Helm Chart Repository ──
+    - id: render-deploy-chart
+      name: "3a. [Piece 3] Render Standalone <app>-deploy Helm Chart"
+      if: ${{ parameters.enableDeployChart }}
+      action: fetch:template
+      input:
+        url: ../app-deploy-chart
+        targetPath: ./deploy-chart
+        values:
+          appName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          appDescription: ${{ parameters.appDescription }}
+          appId: ${{ steps['fetch-team'].output.entity.metadata.annotations['platform.idp/app-id'] | default('APP-1000') }}
+          groupName: ${{ parameters.ownerGroup }}
+          systemName: ${{ (parameters.repoUrl | parseRepoUrl).project | lower }}
+          targetNamespace: ${{ (steps['fetch-team'].output.entity.metadata.annotations['platform.idp/namespace-prefix'] | default('apps')) + '-app' }}
+          runtimeType: ${{ parameters.runtimeType }}
+          port: ${{ parameters.port }}
+          clusterBaseDomain: ${{ steps.settings.output.entity.spec.clusterBaseDomain }}
+          routePathPrefix: ${{ parameters.routePathPrefix or ('/' + (parameters.repoUrl | parseRepoUrl).repo) }}
+          enableTeamCertificate: ${{ parameters.enableTeamCertificate }}
+          teamIngressHost: ${{ (steps['fetch-team'].output.entity.metadata.annotations['platform.idp/namespace-prefix'] | default('apps')) + '-app.' + steps.settings.output.entity.spec.clusterBaseDomain }}
+          venafiIssuerName: ${{ steps.settings.output.entity.spec.venafiIssuerName }}
+          venafiIssuerKind: ClusterIssuer
+          sharedGatewayName: ${{ steps.settings.output.entity.spec.sharedGatewayName }}
+          sharedGatewayNamespace: ${{ steps.settings.output.entity.spec.sharedGatewayNamespace }}
+
+    - id: publish-deploy-chart
+      name: "3b. [Piece 3] Create & Push <app>-deploy Repo in Bitbucket"
+      if: ${{ parameters.enableDeployChart }}
+      action: publish:bitbucketServer
+      input:
+        repoUrl: ${{ (parameters.repoUrl | parseRepoUrl).host }}?project=${{ (parameters.repoUrl | parseRepoUrl).project }}&repo=${{ (parameters.repoUrl | parseRepoUrl).repo }}-deploy
+        sourcePath: ./deploy-chart
+        description: "GitOps Helm deployment chart for ${{ (parameters.repoUrl | parseRepoUrl).repo }} (EDEV/NPRD/PRD)"
+        defaultBranch: main
+        repoVisibility: private
+        gitCommitMessage: "feat(gitops): scaffold ${{ (parameters.repoUrl | parseRepoUrl).repo }}-deploy chart"
+
+    # ── Piece 4: Optional ServiceNow CMDB Registration ──
+    - id: register-servicenow
+      name: "4. [Piece 4] Register Component in ServiceNow CMDB"
+      if: ${{ parameters.enableServiceNow }}
+      action: servicenow:cmdb:publish
+      input:
+        fallbackEntityId: component:default/${{ (parameters.repoUrl | parseRepoUrl).repo }}
+        payload:
+          name: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          description: ${{ parameters.appDescription }}
+          owner: ${{ parameters.ownerGroup }}
+          app_id: ${{ steps['fetch-team'].output.entity.metadata.annotations['platform.idp/app-id'] | default('APP-1000') }}
+          support_group: ${{ steps['fetch-team'].output.entity.metadata.annotations['servicenow.com/support-group'] | default('') }}
+          change_request: ${{ parameters.changeRequestNumber }}
+          u_backstage_entity_id: component:default/${{ (parameters.repoUrl | parseRepoUrl).repo }}
+
+  output:
+    text:
+      - title: Master Golden Path Execution Summary
+        content: |
+          - **Global Settings Loaded:** `resource:default/golden-path-organisation-settings`
+          - **Owning Team:** `${{ parameters.ownerGroup }}` (`APPID`: `${{ steps['fetch-team'].output.entity.metadata.annotations['platform.idp/app-id'] | default('APP-1000') }}`)
+          - **Piece 1 (Dev Spaces Namespace):** ${{ 'Skipped by user' if not parameters.enableDevSpacesNamespace else ('Reused `' + steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace + '`' if steps['parse-devspaces-values'].output.content.users[parameters.userSlug] else ('Opened Bitbucket PR: ' + steps['publish-devspaces-pr'].output.pullRequestUrl)) }}
+          - **Piece 2 (App Code Repo):** ${{ steps['publish-app-code'].output.remoteUrl }} (`${{ steps['register-catalog'].output.entityRef }}`)
+          - **Piece 3 (Deploy Chart Repo):** ${{ steps['publish-deploy-chart'].output.remoteUrl if parameters.enableDeployChart else 'Skipped by user' }}
+          - **Piece 4 (ServiceNow CMDB):** ${{ ('Registered (`' + steps['register-servicenow'].output.entityId + '`)') if parameters.enableServiceNow else 'Skipped by user' }}
+    links:
+      - title: Open Component in RHDH Catalog
+        icon: catalog
+        entityRef: ${{ steps['register-catalog'].output.entityRef }}
+      - title: Launch in OpenShift Dev Spaces
+        icon: dashboard
+        url: ${{ steps.settings.output.entity.spec.devSpacesUrl }}#https://${{ (parameters.repoUrl | parseRepoUrl).host }}/scm/${{ (parameters.repoUrl | parseRepoUrl).project | lower }}/${{ (parameters.repoUrl | parseRepoUrl).repo }}.git?new&devfilePath=devfile.yaml&namespace=${{ steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace if (parameters.enableDevSpacesNamespace and steps['parse-devspaces-values'].output.content.users[parameters.userSlug]) else (parameters.userSlug + '-devspaces-' + parameters.namespaceSuffix) }}
+      - title: View App Code Repo in Bitbucket
+        icon: scmp
+        url: ${{ steps['publish-app-code'].output.remoteUrl }}
+      - title: View <app>-deploy Repo in Bitbucket
+        icon: scmp
+        url: ${{ steps['publish-deploy-chart'].output.remoteUrl if parameters.enableDeployChart else steps['publish-app-code'].output.remoteUrl }}

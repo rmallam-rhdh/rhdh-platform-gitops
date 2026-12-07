@@ -1,0 +1,35 @@
+---
+# Global Organisation Settings Catalog Resource
+# Read as Step 1 of Golden Path templates via `action: catalog:fetch`
+# (`entityRef: resource:default/golden-path-organisation-settings`).
+# Developers never see or edit these platform-wide URLs/defaults in the form.
+#
+# Prerequisites:
+#   1. catalog.locations rules must include `Resource`: allow: [Location, Template, Resource]
+#   2. RBAC must allow `catalog.entity.read` on `kind: Resource` for template users.
+apiVersion: backstage.io/v1alpha1
+kind: Resource
+metadata:
+  name: golden-path-organisation-settings
+  namespace: default
+  title: Golden Path Organisation Settings
+  description: Global platform defaults consumed by Golden Path Software Templates via catalog:fetch
+spec:
+  type: configuration
+  owner: group:default/platform-team
+  # Platform & SCM URLs
+  bitbucketHost: bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+  devSpacesUrl: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+  clusterBaseDomain: apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+  # Dev Spaces User Namespaces GitOps Repo
+  devspacesGitopsProject: PLAT
+  devspacesGitopsRepo: devspaces-workspace-ns
+  devspacesGitopsBranch: main
+  # Shared Istio Gateway & TLS Issuer
+  sharedGatewayName: shared-gw
+  sharedGatewayNamespace: gw-ingress
+  venafiIssuerName: simulated-venafi-issuer
+  # Build & Governance Defaults
+  timezone: UTC
+  imageNamespace: acme
+  servicenowAnnotation: servicenow.com/entity-id

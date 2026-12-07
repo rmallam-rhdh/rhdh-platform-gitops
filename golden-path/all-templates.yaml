@@ -17,3 +17,5 @@ spec:
     - ./templates/template-start-feature-devspaces.yaml
     - ./templates/template-promote-to-prod.yaml
     - ./templates/template-bitbucket-devspaces-basic.yaml
+    - ./organisation-settings/organisation-settings.yaml
+    - ./templates/modular-master-golden-path.yaml
