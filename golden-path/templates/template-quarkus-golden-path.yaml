@@ -1,456 +1,327 @@
+---
 apiVersion: scaffolder.backstage.io/v1beta3
 kind: Template
 metadata:
   name: acme-quarkus-golden-path
-  title: Quarkus 3 / Java 21 Enterprise Golden Path (Command Centre + Dev Spaces GitOps)
+  title: Quarkus 3 / Java 21 Enterprise Golden Path (Bitbucket + Standalone Deploy Chart + Dev Spaces)
   description: >
-    End-to-end Quarkus 3 / Java 21 Golden Path. Takes APPID and Owning Group,
-    scaffolds the Git repository (Quarkus REST + OpenAPI 3.0, JUnit 5, Jenkinsfile,
-    SonarQube gate, Ambient Service Mesh Helm chart, TechDocs), wires all 9
-    Command Centre tabs (Multi-Cluster Kubernetes, Kiali, Multi-Argo CD, Jenkins,
-    SonarQube, Snyk, Vault Enterprise, Dynatrace, PagerDuty, Jira, ServiceNow),
-    and checks charts/devspaces-user-namespaces/values.yaml — reusing the user's
-    existing Dev Spaces namespace if present, or updating values.yaml in Git so
-    Argo CD provisions their namespace and DevWorkspace via Helm.
+    Single all-in-one Quarkus 3 / Java 21 Golden Path (100% Bitbucket Data Center).
+    Automatically loads global platform defaults from resource:default/golden-path-organisation-settings
+    and team integration IDs (APPID, Jira, Vault, PagerDuty, ServiceNow, Dynatrace) from the selected
+    Team Group. Creates the <app> source repo, scaffolds a standalone self-contained <app>-deploy
+    Service Mesh Helm chart repo for Argo CD (no central Helm repo dependency), checks/provisions the
+    developer's Dev Spaces namespace via Bitbucket PR, and optionally registers ServiceNow CMDB & Argo CD.
   tags:
     - quarkus
     - java-21
     - golden-path
-    - command-centre
+    - bitbucket
     - devspaces
     - gitops
     - service-mesh
-    - sonarqube
-    - jenkins
+    - helm
+    - servicenow
     - recommended
 spec:
-  owner: group:platform-team
+  owner: group:default/platform-team
   type: service
+
   parameters:
-    - title: 1. Application Identity & Squad Ownership (APPID & Group)
+    - title: 1. Service Identity & Owning Team
       required:
-        - appId
-        - groupName
-        - appName
-        - githubOwner
-        - systemName
+        - repoUrl
+        - appDescription
+        - ownerGroup
       properties:
-        appId:
-          title: Application ID (APPID)
-          description: Enterprise CMDB / Portfolio Application Identifier (stamped on Catalog, ServiceNow, Kubernetes labels, and Dev Spaces).
+        repoUrl:
+          title: Bitbucket Data Center Repository
+          description: Select your Bitbucket Project and new microservice name (creates <repo> and <repo>-deploy).
           type: string
-          default: APP-1042
-          pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{1,31}$'
+          ui:field: RepoUrlPicker
           ui:autofocus: true
-        groupName:
-          title: Owning Squad / Support Group (groupName)
-          description: Select the owning team from the RHDH Catalog (sets Entity Owner, ServiceNow Support Group, and Vault Namespace RBAC).
-          type: string
-          default: group:default/developers
-          ui:field: OwnerPicker
           ui:options:
-            catalogFilter:
-              - kind: Group
-        appName:
-          title: Service & GitHub Repository Name
-          description: New public GitHub repository and microservice name (lowercase letters, numbers, hyphens).
-          type: string
-          pattern: '^[a-z][a-z0-9-]{2,28}[a-z0-9]$'
+            allowedHosts:
+              - bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+            allowedProjects:
+              - PLAT
+              - PAY
+              - RET
         appDescription:
           title: Service Description
           type: string
-          default: Enterprise Quarkus 3 / Java 21 microservice with Ambient Mesh, OpenAPI, and Command Centre telemetry
-        systemName:
-          title: Catalog System
-          description: System this microservice belongs to in the RHDH architecture graph.
+          default: Enterprise Quarkus 3 / Java 21 microservice with Ambient Service Mesh and Dev Spaces
+        ownerGroup:
+          title: Owning Team Group
+          description: Select your Team Group from the RHDH Catalog (auto-loads APPID, namespace, Jira, Vault, PagerDuty, ServiceNow, and Dynatrace IDs).
           type: string
-          default: plugin-kitchen-sink
-          pattern: '^[a-z][a-z0-9-]{1,40}$'
-        systemDescription:
-          title: System Description
-          type: string
-          default: Enterprise Golden Path Platform System
-        githubOwner:
-          title: GitHub Organization / Owner
-          type: string
-          default: rmallam-rhdh
-          pattern: '^[A-Za-z0-9][A-Za-z0-9-]{0,38}$'
-        gitopsRepoName:
-          title: Platform GitOps Repository
-          description: Self-contained GitOps repository hosting Golden Path skeletons and the devspaces-user-namespaces Helm chart.
-          type: string
-          default: rhdh-platform-gitops
+          default: group:default/team-payments
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+              spec.type: team
+        port:
+          title: Container HTTP Port
+          type: integer
+          default: 8080
 
-    - title: 2. OpenShift Dev Spaces Workspace & GitOps Namespace Check
+    - title: 2. Dev Spaces Namespace, Deployment Chart & Optional Integrations
       required:
         - openShiftUser
         - userSlug
         - namespaceSuffix
       properties:
         provisionDevSpaces:
-          title: Check & Provision Dev Spaces User Namespace via Argo CD Helm Chart
-          description: >
-            Reads charts/devspaces-user-namespaces/values.yaml in the GitOps repo.
-            If userSlug already exists under users:, skips the Git update and reuses
-            their existing namespace. Otherwise appends the user to values.yaml and
-            pushes to Git so Argo CD provisions the namespace via Helm.
+          title: Check / Provision Dev Spaces Developer Namespace (Bitbucket PR to devspaces-workspace-ns)
           type: boolean
           default: true
         openShiftUser:
-          title: OpenShift Username (che.eclipse.org/username & RoleBinding target)
-          description: Exact OpenShift user identity (e.g. cluster-admin, alice, bob).
+          title: OpenShift Username (che.eclipse.org/username)
           type: string
           default: cluster-admin
         userSlug:
-          title: DNS-Safe User Key in values.yaml (${user})
-          description: Key looked up under `users:` in charts/devspaces-user-namespaces/values.yaml.
+          title: Developer Key in devspaces-workspace-ns/values.yaml
           type: string
           default: cluster-admin
           pattern: '^[a-z0-9]([-a-z0-9]{0,20}[a-z0-9])?$'
         namespaceSuffix:
-          title: Random Suffix for New Namespace (${random})
-          description: Used ONLY if this user does not already exist in charts/devspaces-user-namespaces/values.yaml.
+          title: Namespace Suffix (Used ONLY if userSlug is not yet in values.yaml)
           type: string
           default: q9m4x
           pattern: '^[a-z0-9]{4,8}$'
-        devSpacesBaseUrl:
-          title: OpenShift Dev Spaces URL
-          type: string
-          default: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
 
-    - title: 3. Command Centre Tabs & Multi-Cluster Runtime Wiring
-      properties:
-        telemetryBindingMode:
-          title: Command Centre Telemetry Binding Mode
-          description: >
-            Choose whether the scaffolded catalog entity binds directly to its own
-            newly deployed Argo CD Application, Kubernetes pods in demo-dev, and
-            Jenkins pipeline (demo/<appName>), or binds to the multi-cluster shared
-            platform baseline telemetry.
-          type: string
-          default: dedicated-app-identifiers
-          enum:
-            - dedicated-app-identifiers
-            - live-platform-baseline
-          enumNames:
-            - "Dedicated Live App Deployment (Recommended — wires to your new Argo CD app in demo-dev & Jenkins job demo/<appName>)"
-            - "Multi-Cluster Platform Baseline Telemetry (Binds K8s/Argo/Jenkins to shared multi-cluster demo baseline)"
-        port:
-          title: Application HTTP Port
-          type: integer
-          default: 8080
-        targetNamespace:
-          title: Kiali Service Mesh & Helm Deploy Namespace
-          description: Used for Kiali mesh graph and Helm chart README (backstage.io/kubernetes-namespace is omitted for multi-cluster label discovery).
-          type: string
-          default: demo-dev
-        clusterBaseDomain:
-          title: OpenShift Apps Domain
-          type: string
-          default: apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
-        sharedGatewayName:
-          title: Shared Mesh Ingress Gateway Name
-          description: Centrally managed Istio Gateway receiving SNI passthrough traffic from OpenShift Routes.
-          type: string
-          default: shared-gw
-        sharedGatewayNamespace:
-          title: Shared Mesh Ingress Gateway Namespace
-          type: string
-          default: gw-ingress
-        teamIngressHost:
-          title: Team / Domain Ingress Hostname (Optional)
-          description: Leave empty to default to `<targetNamespace>.<clusterBaseDomain>`.
-          type: string
-          default: ""
-        routePathPrefix:
-          title: Path-Based Routing Prefix (Optional)
-          description: URL path prefix routed by HTTPRoute on the shared Gateway (defaults to `/<appName>`).
-          type: string
-          default: ""
         enableTeamCertificate:
-          title: Create Team Venafi Certificate & ReferenceGrant in Deploy Chart
-          description: Enable on the first service owning the team hostname cert; uncheck for additional path-routed services sharing that cert.
+          title: Create Team Venafi TLS Certificate & ReferenceGrant in <app>-deploy?
+          description: Keep checked on the first service in the team namespace; uncheck for sibling path-routed services sharing the namespace TLS secret.
           type: boolean
           default: true
-        venafiIssuerName:
-          title: cert-manager Venafi Issuer / ClusterIssuer Name
+        routePathPrefix:
+          title: Shared Gateway HTTPRoute Path Prefix (leave empty to default to /<repo>)
           type: string
-          default: enterprise-venafi-issuer
-        sonarHostUrl:
-          title: SonarQube URL
+          default: ""
+
+        createArgoCdApp:
+          title: Create Argo CD Application pointing to <app>-deploy?
+          type: boolean
+          default: false
+        registerInServiceNow:
+          title: Register Component in ServiceNow CMDB (servicenow:cmdb:publish)?
+          type: boolean
+          default: false
+        changeRequestNumber:
+          title: ServiceNow Change Request Number (if ServiceNow enabled)
           type: string
-          default: http://sonarqube.sonarqube.svc:9000
-        vaultNamespace:
-          title: HashiCorp Vault Enterprise Namespace
-          type: string
-          default: payments/nonprod
-        vaultSecretsPath:
-          title: Vault KV v2 Secrets Path
-          type: string
-          default: ledger-service
-        jiraProjectKey:
-          title: Jira Project Key
-          type: string
-          default: SCRUM
-        pagerDutyServiceId:
-          title: PagerDuty Service ID
-          type: string
-          default: P123456
-        serviceNowEntityId:
-          title: ServiceNow CMDB CI Identifier
-          type: string
-          default: demo
-        dynatraceEntityId:
-          title: Dynatrace Service Entity ID
-          type: string
-          default: SERVICE-39720C1E0047A5C0
+          default: CHG0042100
 
   steps:
+    # ── 1. Load Global Organisation Settings & Team Group Metadata ──
+    - id: settings
+      name: 1. Load Global Organisation Settings (resource:default/golden-path-organisation-settings)
+      action: catalog:fetch
+      input:
+        entityRef: resource:default/golden-path-organisation-settings
+
+    - id: fetch-team
+      name: 2. Load Owning Team Metadata from RHDH Catalog
+      action: catalog:fetch
+      input:
+        entityRef: ${{ parameters.ownerGroup }}
+
+    # ── 2. Dev Spaces User Namespace Check (devspaces-workspace-ns/values.yaml) ──
     - id: fetch-devspaces-values
-      name: Fetch charts/devspaces-user-namespaces/values.yaml from GitOps Repo
+      name: 3. Fetch values.yaml from devspaces-workspace-ns Bitbucket Repo
+      if: ${{ parameters.provisionDevSpaces }}
       action: fetch:plain:file
       input:
-        url: https://github.com/${{ parameters.githubOwner }}/${{ parameters.gitopsRepoName }}/blob/main/charts/devspaces-user-namespaces/values.yaml
-        targetPath: ./devspaces-ns-chart/values.yaml
+        url: https://${{ steps.settings.output.entity.spec.bitbucketHost }}/projects/${{ steps.settings.output.entity.spec.devspacesGitopsProject }}/repos/${{ steps.settings.output.entity.spec.devspacesGitopsRepo }}/browse/values.yaml?at=refs/heads/${{ steps.settings.output.entity.spec.devspacesGitopsBranch }}
+        targetPath: ./devspaces-ns/values.yaml
 
     - id: parse-devspaces-values
-      name: Check if User Already Has a Dev Spaces Namespace in values.yaml
+      name: 4. Check if Developer Already Has a Dev Spaces Namespace
+      if: ${{ parameters.provisionDevSpaces }}
       action: roadiehq:utils:fs:parse
       input:
-        path: ./devspaces-ns-chart/values.yaml
+        path: ./devspaces-ns/values.yaml
         parser: yaml
 
-    - id: log-namespace-decision
-      name: Evaluate Dev Spaces Namespace Reuse vs Provisioning
-      action: debug:log
-      input:
-        message: >-
-          User '${{ parameters.userSlug }}' lookup in charts/devspaces-user-namespaces/values.yaml:
-          ${{ 'FOUND existing namespace (' + steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace + ') -> SKIPPING GitOps values.yaml update and reusing existing namespace!' if steps['parse-devspaces-values'].output.content.users[parameters.userSlug] else ('NOT FOUND -> Will append user ' + parameters.userSlug + ' with namespace ' + parameters.userSlug + '-devspaces-' + parameters.namespaceSuffix + ' to charts/devspaces-user-namespaces/values.yaml and push to GitOps!') }}
-
+    # ── 3. Render & Push Application Source Repo (<app>) ──
     - id: fetch-skeleton
-      name: Scaffold Quarkus 3 / Java 21 Source Repo (Pure App Code, CI & Catalog)
+      name: 5. Render Quarkus 3 / Java 21 Source Repo (Pure App Code, Devfile & Catalog)
       action: fetch:template
       input:
-        url: https://github.com/${{ parameters.githubOwner }}/${{ parameters.gitopsRepoName }}/tree/main/golden-path/skeletons/skeleton-quarkus-golden-path
+        url: ../skeletons/skeleton-quarkus-golden-path
         targetPath: ./app-repo
         values:
-          appId: ${{ parameters.appId }}
-          groupName: ${{ parameters.groupName }}
-          appName: ${{ parameters.appName }}
-          deployRepoName: ${{ parameters.appName }}-deploy
+          appId: ${{ steps['fetch-team'].output.entity.metadata.annotations['platform.idp/app-id'] | default('APP-1042') }}
+          groupName: ${{ parameters.ownerGroup }}
+          appName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          deployRepoName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}-deploy
           appDescription: ${{ parameters.appDescription }}
-          githubOwner: ${{ parameters.githubOwner }}
-          gitopsRepoName: ${{ parameters.gitopsRepoName }}
-          systemName: ${{ parameters.systemName }}
-          systemDescription: ${{ parameters.systemDescription }}
+          githubOwner: ${{ (parameters.repoUrl | parseRepoUrl).project }}
+          gitopsRepoName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}-deploy
+          systemName: ${{ (parameters.repoUrl | parseRepoUrl).project | lower }}
+          systemDescription: "Enterprise Golden Path Platform System"
           port: ${{ parameters.port }}
-          targetNamespace: ${{ parameters.targetNamespace }}
-          clusterBaseDomain: ${{ parameters.clusterBaseDomain }}
-          sonarHostUrl: ${{ parameters.sonarHostUrl }}
-          devSpacesBaseUrl: ${{ parameters.devSpacesBaseUrl }}
-          workspaceNamespace: ${{ steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace if steps['parse-devspaces-values'].output.content.users[parameters.userSlug] else (parameters.userSlug + '-devspaces-' + parameters.namespaceSuffix) }}
-          kubernetesId: ${{ 'payments-checkout-service' if parameters.telemetryBindingMode === 'live-platform-baseline' else parameters.appName }}
-          argocdAppSelector: ${{ 'app=plugin-kitchen-sink' if parameters.telemetryBindingMode === 'live-platform-baseline' else ('backstage-name=' + parameters.appName) }}
-          jenkinsJobFullName: ${{ 'demo/plugin-kitchen-sink' if parameters.telemetryBindingMode === 'live-platform-baseline' else ('demo/' + parameters.appName) }}
-          sonarProjectKey: ${{ 'demo-plugin-kitchen-sink' if parameters.telemetryBindingMode === 'live-platform-baseline' else parameters.appName }}
-          artifactoryImageName: ${{ 'plugin-kitchen-sink' if parameters.telemetryBindingMode === 'live-platform-baseline' else 'plugin-kitchen-sink' }}
-          vaultNamespace: ${{ parameters.vaultNamespace }}
-          vaultSecretsPath: ${{ parameters.vaultSecretsPath }}
-          jiraProjectKey: ${{ parameters.jiraProjectKey }}
-          pagerDutyServiceId: ${{ parameters.pagerDutyServiceId }}
-          serviceNowEntityId: ${{ parameters.serviceNowEntityId }}
-          dynatraceEntityId: ${{ parameters.dynatraceEntityId }}
+          targetNamespace: ${{ (steps['fetch-team'].output.entity.metadata.annotations['platform.idp/namespace-prefix'] | default('apps')) + '-app' }}
+          clusterBaseDomain: ${{ steps.settings.output.entity.spec.clusterBaseDomain }}
+          sonarHostUrl: http://sonarqube.sonarqube.svc:9000
+          devSpacesBaseUrl: ${{ steps.settings.output.entity.spec.devSpacesUrl }}
+          workspaceNamespace: ${{ steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace if (parameters.provisionDevSpaces and steps['parse-devspaces-values'].output.content.users[parameters.userSlug]) else (parameters.userSlug + '-devspaces-' + parameters.namespaceSuffix) }}
+          kubernetesId: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          argocdAppSelector: ${{ 'backstage-name=' + (parameters.repoUrl | parseRepoUrl).repo }}
+          jenkinsJobFullName: ${{ (steps['fetch-team'].output.entity.metadata.annotations['platform.idp/jenkins-folder'] | default('default')) + '/' + (parameters.repoUrl | parseRepoUrl).repo }}
+          sonarProjectKey: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          artifactoryImageName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          vaultNamespace: ${{ steps['fetch-team'].output.entity.metadata.annotations['vault.io/namespace'] | default('shared/nonprod') }}
+          vaultSecretsPath: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          jiraProjectKey: ${{ steps['fetch-team'].output.entity.metadata.annotations['jira/project-key'] | default('IDP') }}
+          pagerDutyServiceId: ${{ steps['fetch-team'].output.entity.metadata.annotations['pagerduty.com/service-id'] | default('') }}
+          serviceNowEntityId: ${{ steps['fetch-team'].output.entity.metadata.annotations['servicenow.com/entity-id'] | default('component:default/' + (parameters.repoUrl | parseRepoUrl).repo) }}
+          dynatraceEntityId: ${{ steps['fetch-team'].output.entity.metadata.annotations['dynatrace.com/dynatrace-entity-id'] | default('') }}
 
+    - id: publish-app-repo
+      name: 6. Create & Push Quarkus Source Repo (<app>) in Bitbucket Data Center
+      action: publish:bitbucketServer
+      input:
+        repoUrl: ${{ parameters.repoUrl }}
+        sourcePath: ./app-repo
+        description: "${{ parameters.appDescription }} (Quarkus Source Code)"
+        defaultBranch: main
+        repoVisibility: private
+        gitCommitMessage: "feat: scaffold Quarkus 3 / Java 21 service ${{ (parameters.repoUrl | parseRepoUrl).repo }}"
+
+    - id: register
+      name: 7. Register Component in RHDH Catalog
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ steps['publish-app-repo'].output.repoContentsUrl }}
+        catalogInfoPath: /catalog-info.yaml
+
+    # ── 4. Render & Push Standalone Self-Contained <app>-deploy Helm Chart Repo ──
     - id: fetch-deploy-chart
-      name: Scaffold Dedicated Application Deployment Chart Repo (Venafi Cert + ReferenceGrant + Path HTTPRoute)
+      name: 8. Render Standalone <app>-deploy Helm Chart (Service Mesh + Venafi TLS — No Central Chart Dep)
       action: fetch:template
       input:
-        url: https://github.com/${{ parameters.githubOwner }}/${{ parameters.gitopsRepoName }}/tree/main/golden-path/app-deploy-chart
+        url: ../skeletons/skeleton-service-deploy
         targetPath: ./deploy-repo
+        # Preserve Helm {{ .Values.* }} templates verbatim
         copyWithoutTemplating:
-          - charts/*.tgz
+          - templates/*.yaml
         values:
           runtimeType: quarkus
           bootstrapImageRepo: registry.access.redhat.com/ubi9/openjdk-21-runtime
           bootstrapImageTag: latest
-          appId: ${{ parameters.appId }}
-          groupName: ${{ parameters.groupName }}
-          appName: ${{ parameters.appName }}
+          appId: ${{ steps['fetch-team'].output.entity.metadata.annotations['platform.idp/app-id'] | default('APP-1042') }}
+          groupName: ${{ parameters.ownerGroup }}
+          appName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
           appDescription: ${{ parameters.appDescription }}
-          systemName: ${{ parameters.systemName }}
+          systemName: ${{ (parameters.repoUrl | parseRepoUrl).project | lower }}
           port: ${{ parameters.port }}
-          targetNamespace: ${{ parameters.targetNamespace }}
-          clusterBaseDomain: ${{ parameters.clusterBaseDomain }}
-          sharedGatewayName: ${{ parameters.sharedGatewayName }}
-          sharedGatewayNamespace: ${{ parameters.sharedGatewayNamespace }}
-          teamIngressHost: ${{ parameters.teamIngressHost if parameters.teamIngressHost else (parameters.targetNamespace + '.' + parameters.clusterBaseDomain) }}
-          routePathPrefix: ${{ parameters.routePathPrefix if parameters.routePathPrefix else ('/' + parameters.appName) }}
+          targetNamespace: ${{ (steps['fetch-team'].output.entity.metadata.annotations['platform.idp/namespace-prefix'] | default('apps')) + '-app' }}
+          clusterBaseDomain: ${{ steps.settings.output.entity.spec.clusterBaseDomain }}
+          sharedGatewayName: ${{ steps.settings.output.entity.spec.sharedGatewayName }}
+          sharedGatewayNamespace: ${{ steps.settings.output.entity.spec.sharedGatewayNamespace }}
+          teamIngressHost: ${{ (steps['fetch-team'].output.entity.metadata.annotations['platform.idp/namespace-prefix'] | default('apps')) + '-app.' + steps.settings.output.entity.spec.clusterBaseDomain }}
+          routePathPrefix: ${{ parameters.routePathPrefix if parameters.routePathPrefix else ('/' + (parameters.repoUrl | parseRepoUrl).repo) }}
           enableTeamCertificate: ${{ parameters.enableTeamCertificate }}
-          venafiIssuerName: ${{ parameters.venafiIssuerName }}
+          venafiIssuerName: ${{ steps.settings.output.entity.spec.venafiIssuerName }}
           venafiIssuerKind: ClusterIssuer
 
-    - id: create-github-repo
-      name: Create Quarkus Source Repository (${{ parameters.appName }}) on GitHub
-      action: github:repo:create
-      input:
-        repoUrl: github.com?owner=${{ parameters.githubOwner }}&repo=${{ parameters.appName }}
-        description: "${{ parameters.appDescription }} [APPID: ${{ parameters.appId }} | Owner: ${{ parameters.groupName }}]"
-        defaultBranch: main
-        repoVisibility: public
-
-    - id: register-jenkins-webhook
-      name: Wire GitHub Webhook to Jenkins Organization Folder (Auto-Scans & Builds demo/${{ parameters.appName }} Right Away)
-      action: github:webhook
-      input:
-        repoUrl: github.com?owner=${{ parameters.githubOwner }}&repo=${{ parameters.appName }}
-        webhookUrl: https://jenkins-jenkins.${{ parameters.clusterBaseDomain }}/github-webhook/
-        events:
-          - push
-          - pull_request
-          - create
-          - repository
-        active: true
-        contentType: json
-        insecureSsl: true
-
-    - id: publish
-      name: Push Quarkus Source Code to ${{ parameters.appName }}
-      action: github:repo:push
-      input:
-        sourcePath: ./app-repo
-        repoUrl: github.com?owner=${{ parameters.githubOwner }}&repo=${{ parameters.appName }}
-        defaultBranch: main
-        protectDefaultBranch: false
-        protectEnforceAdmins: false
-        gitCommitMessage: "feat(${{ parameters.appId }}): scaffold Quarkus 3 golden path service ${{ parameters.appName }}"
-
-    - id: create-deploy-repo
-      name: Create Dedicated Deployment Chart Repository (${{ parameters.appName }}-deploy) on GitHub
-      action: github:repo:create
-      input:
-        repoUrl: github.com?owner=${{ parameters.githubOwner }}&repo=${{ parameters.appName }}-deploy
-        description: "GitOps Helm Deployment Chart for ${{ parameters.appName }} [APPID: ${{ parameters.appId }}]"
-        defaultBranch: main
-        repoVisibility: public
-
     - id: publish-deploy-repo
-      name: Push Deployment Helm Chart (Cert + ReferenceGrant + Path HTTPRoute) to ${{ parameters.appName }}-deploy
-      action: github:repo:push
+      name: 9. Create & Push Standalone <app>-deploy Repo in Bitbucket Data Center
+      action: publish:bitbucketServer
       input:
+        repoUrl: ${{ (parameters.repoUrl | parseRepoUrl).host }}?project=${{ (parameters.repoUrl | parseRepoUrl).project }}&repo=${{ (parameters.repoUrl | parseRepoUrl).repo }}-deploy
         sourcePath: ./deploy-repo
-        repoUrl: github.com?owner=${{ parameters.githubOwner }}&repo=${{ parameters.appName }}-deploy
+        description: "Standalone Argo CD Helm Deployment Chart for ${{ (parameters.repoUrl | parseRepoUrl).repo }} (EDEV/NPRD/PRD + Ambient Mesh)"
         defaultBranch: main
-        protectDefaultBranch: false
-        protectEnforceAdmins: false
-        gitCommitMessage: "feat(${{ parameters.appId }}): scaffold deployment chart for ${{ parameters.appName }}"
+        repoVisibility: private
+        gitCommitMessage: "feat(gitops): scaffold standalone ${{ (parameters.repoUrl | parseRepoUrl).repo }}-deploy Helm chart"
 
+    # ── 5. Optional Argo CD Application Wiring ──
     - id: create-argocd-app
-      name: Wire Application to Argo CD & Auto-Deploy ${{ parameters.appName }}-deploy to ${{ parameters.targetNamespace }}
+      name: 10. Create Argo CD Application for <app>-deploy (Optional)
+      if: ${{ parameters.createArgoCdApp }}
       action: argocd:create-resources
       input:
-        appName: ${{ parameters.appName }}
+        appName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
         argoInstance: nonprod-argo
-        namespace: ${{ parameters.targetNamespace }}
-        repoUrl: https://github.com/${{ parameters.githubOwner }}/${{ parameters.appName }}-deploy.git
+        namespace: ${{ (steps['fetch-team'].output.entity.metadata.annotations['platform.idp/namespace-prefix'] | default('apps')) + '-app' }}
+        repoUrl: https://${{ (parameters.repoUrl | parseRepoUrl).host }}/scm/${{ (parameters.repoUrl | parseRepoUrl).project | lower }}/${{ (parameters.repoUrl | parseRepoUrl).repo }}-deploy.git
         path: .
         projectName: default
-        labelValue: ${{ parameters.appName }}
+        labelValue: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
 
-    - id: register
-      name: Register Component, OpenAPI Spec & System in RHDH Catalog
-      action: catalog:register
-      input:
-        repoContentsUrl: ${{ steps['publish'].output.repoContentsUrl }}
-        catalogInfoPath: /catalog-info.yaml
-
+    # ── 6. Dev Spaces Namespace Bitbucket PR (Skipped if User Already Exists) ──
     - id: append-user-to-devspaces-values
-      name: Update charts/devspaces-user-namespaces/values.yaml with New User (Skipped if User Already Exists)
+      name: 11. Append New Developer to devspaces-workspace-ns/values.yaml (Skipped if Exists)
       if: ${{ parameters.provisionDevSpaces and (not steps['parse-devspaces-values'].output.content.users[parameters.userSlug]) }}
       action: roadiehq:utils:fs:append
       input:
-        path: ./devspaces-ns-chart/values.yaml
+        path: ./devspaces-ns/values.yaml
         content: |2
 
             ${{ parameters.userSlug }}:
               openShiftUser: ${{ parameters.openShiftUser | dump }}
               namespace: ${{ (parameters.userSlug + "-devspaces-" + parameters.namespaceSuffix) | dump }}
-              appId: ${{ parameters.appId | dump }}
-              groupName: ${{ parameters.groupName | dump }}
-              initialAppName: ${{ parameters.appName | dump }}
-              initialAppRepoUrl: ${{ ("https://github.com/" + parameters.githubOwner + "/" + parameters.appName + ".git") | dump }}
+              appId: ${{ (steps['fetch-team'].output.entity.metadata.annotations['platform.idp/app-id'] | default('APP-1042')) | dump }}
+              groupName: ${{ parameters.ownerGroup | dump }}
+              initialAppName: ${{ (parameters.repoUrl | parseRepoUrl).repo | dump }}
+              initialAppRepoUrl: ${{ ("https://" + (parameters.repoUrl | parseRepoUrl).host + "/scm/" + ((parameters.repoUrl | parseRepoUrl).project | lower) + "/" + (parameters.repoUrl | parseRepoUrl).repo + ".git") | dump }}
               initialAppPort: ${{ parameters.port }}
               runtimeCommand: "mvn quarkus:dev"
 
     - id: publish-devspaces-values-pr
-      name: Push Updated values.yaml to GitOps Repo for Argo CD Helm Reconciliation (Skipped if User Already Exists)
+      name: 12. Open Bitbucket PR to devspaces-workspace-ns (Skipped if Exists)
       if: ${{ parameters.provisionDevSpaces and (not steps['parse-devspaces-values'].output.content.users[parameters.userSlug]) }}
-      action: publish:github:pull-request
+      action: publish:bitbucketServer:pull-request
       input:
-        repoUrl: github.com?owner=${{ parameters.githubOwner }}&repo=${{ parameters.gitopsRepoName }}
-        branchName: rhdh/devspaces-user-${{ parameters.userSlug }}-${{ parameters.appName }}
-        targetBranchName: main
-        sourcePath: ./devspaces-ns-chart
-        targetPath: charts/devspaces-user-namespaces
-        title: "feat(devspaces): provision Helm user namespace ${{ parameters.userSlug }}-devspaces-${{ parameters.namespaceSuffix }} for ${{ parameters.openShiftUser }} [${{ parameters.appId }}]"
-        commitMessage: "feat(devspaces): add ${{ parameters.userSlug }} to charts/devspaces-user-namespaces/values.yaml [${{ parameters.appId }}]"
-        description: |
-          ## Automated RHDH Golden Path — Dev Spaces User Namespace Helm Update
-          - **Application ID (`APPID`):** `${{ parameters.appId }}`
-          - **Owning Squad (`groupName`):** `${{ parameters.groupName }}`
-          - **OpenShift User:** `${{ parameters.openShiftUser }}` (`users.${{ parameters.userSlug }}`)
-          - **Provisioned Namespace:** `${{ parameters.userSlug }}-devspaces-${{ parameters.namespaceSuffix }}`
-          - **Argo CD Application:** `devspaces-user-namespaces` (`charts/devspaces-user-namespaces`)
-        update: true
+        repoUrl: ${{ steps.settings.output.entity.spec.bitbucketHost }}?project=${{ steps.settings.output.entity.spec.devspacesGitopsProject }}&repo=${{ steps.settings.output.entity.spec.devspacesGitopsRepo }}
+        branchName: rhdh/devspaces-user-${{ parameters.userSlug }}-${{ (parameters.repoUrl | parseRepoUrl).repo }}
+        targetBranch: ${{ steps.settings.output.entity.spec.devspacesGitopsBranch }}
+        sourcePath: ./devspaces-ns
+        title: "feat(devspaces): provision namespace ${{ parameters.userSlug }}-devspaces-${{ parameters.namespaceSuffix }} for ${{ parameters.openShiftUser }}"
+        commitMessage: "feat(devspaces): add ${{ parameters.userSlug }} to values.yaml"
+        description: "Automated Dev Spaces developer namespace & workspace provisioning from Quarkus Golden Path."
+
+    # ── 7. Optional ServiceNow CMDB Registration ──
+    - id: register-servicenow
+      name: 13. Register Component in ServiceNow CMDB (Optional)
+      if: ${{ parameters.registerInServiceNow }}
+      action: servicenow:cmdb:publish
+      input:
+        fallbackEntityId: component:default/${{ (parameters.repoUrl | parseRepoUrl).repo }}
+        payload:
+          name: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          description: ${{ parameters.appDescription }}
+          owner: ${{ parameters.ownerGroup }}
+          app_id: ${{ steps['fetch-team'].output.entity.metadata.annotations['platform.idp/app-id'] | default('APP-1042') }}
+          support_group: ${{ steps['fetch-team'].output.entity.metadata.annotations['servicenow.com/support-group'] | default('') }}
+          change_request: ${{ parameters.changeRequestNumber }}
+          u_backstage_entity_id: component:default/${{ (parameters.repoUrl | parseRepoUrl).repo }}
 
   output:
     text:
-      - title: Quarkus Golden Path & Dev Spaces Workspace Summary
+      - title: Quarkus 3 Golden Path Summary
         content: |
-          ### 1. Application & Catalog Registration
-          - **Application ID (`APPID`):** `${{ parameters.appId }}`
-          - **Owning Squad (`groupName`):** `${{ parameters.groupName }}`
-          - **GitHub Repository:** ${{ steps['publish'].output.remoteUrl }}
-          - **Catalog Entity:** `${{ steps['register'].output.entityRef }}` (with OpenAPI `${{ parameters.appName }}-api` & System `${{ parameters.systemName }}`)
+          ### 1. Application & Standalone Deployment Repos (Bitbucket Data Center)
+          - **Source Code Repo:** ${{ steps['publish-app-repo'].output.remoteUrl }}
+          - **Standalone Deploy Chart Repo (`<app>-deploy`):** ${{ steps['publish-deploy-repo'].output.remoteUrl }}
+          - **Catalog Entity:** `${{ steps['register'].output.entityRef }}`
+          - **Owning Team & APPID:** `${{ parameters.ownerGroup }}` (`${{ steps['fetch-team'].output.entity.metadata.annotations['platform.idp/app-id'] | default('APP-1042') }}`)
 
-          ### 2. Automated Argo CD Deployment & Jenkins CI Pipeline Wiring
-          - **Argo CD Application:** `${{ parameters.appName }}` (`nonprod-argo`, auto-syncing `/chart` with `idp-service-chart:1.0.0` dependency into namespace `${{ parameters.targetNamespace }}`)
-          - **Jenkins Pipeline:** `demo/${{ parameters.appName }}` (GitHub webhook registered to `https://jenkins-jenkins.${{ parameters.clusterBaseDomain }}/github-webhook/` and triggered on initial commit)
-
-          ### 3. Dev Spaces Namespace Check (`charts/devspaces-user-namespaces/values.yaml`)
-          - **Status:** ${{ 'Reused existing namespace `' + steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace + '` (User `' + parameters.userSlug + '` already present in values.yaml — GitOps update skipped!)' if steps['parse-devspaces-values'].output.content.users[parameters.userSlug] else ('Added user `' + parameters.userSlug + '` (`' + parameters.userSlug + '-devspaces-' + parameters.namespaceSuffix + '`) to `charts/devspaces-user-namespaces/values.yaml` -> pushed to GitOps PR: ' + steps['publish-devspaces-values-pr'].output.remoteUrl) }}
-
-          ### 4. Command Centre Tabs Configured on This Entity
-          | Tab | Configured Integrations |
-          | :--- | :--- |
-          | **Overview** | Bento Grid: Links + About (`APPID`), Multi-Cluster Argo CD Summary, Vault Enterprise Namespace Card, Jenkins Latest Run, SonarQube Gate, PagerDuty On-Call |
-          | **CI/CD** | Multi-Cluster Argo CD (`nonprod-argo` & `prod-argo`), Jenkins Pipeline (`/Jenkinsfile`), Tekton |
-          | **Quality & Security** | SonarQube (`/sonar-project.properties`), Vault Enterprise (`${{ parameters.vaultNamespace }}`), JFrog Artifactory |
-          | **Runtime** | OpenShift Topology, Multi-Cluster Kubernetes (`backstage.io/kubernetes-id` — no namespace lock-in!), Kiali Ambient Mesh (`/chart`) |
-          | **Operations** | Dynatrace, PagerDuty, Jira (`${{ parameters.jiraProjectKey }}`), ServiceNow CMDB (`${{ parameters.appId }}`) |
-          | **Docs** | TechDocs (`/mkdocs.yml` & `/docs/index.md`) |
+          ### 2. Dev Spaces User Namespace (`devspaces-workspace-ns/values.yaml`)
+          - **Status:** ${{ 'Skipped by user' if not parameters.provisionDevSpaces else ('Reused existing namespace `' + steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace + '`' if steps['parse-devspaces-values'].output.content.users[parameters.userSlug] else ('Opened Bitbucket PR: ' + steps['publish-devspaces-values-pr'].output.pullRequestUrl)) }}
     links:
-      - title: Open Component Command Centre in RHDH
+      - title: Open Component in RHDH Catalog
         icon: catalog
         entityRef: ${{ steps['register'].output.entityRef }}
-      - title: Open in Dev Spaces (Pinned to User Namespace)
+      - title: Launch in OpenShift Dev Spaces (Pinned to User Namespace)
         icon: dashboard
-        url: ${{ parameters.devSpacesBaseUrl }}#https://github.com/${{ parameters.githubOwner }}/${{ parameters.appName }}?new&devfilePath=devfile.yaml&namespace=${{ steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace if steps['parse-devspaces-values'].output.content.users[parameters.userSlug] else (parameters.userSlug + '-devspaces-' + parameters.namespaceSuffix) }}
-      - title: Open Existing DevWorkspace in Dev Spaces IDE
-        icon: code
-        url: ${{ parameters.devSpacesBaseUrl }}/dashboard/#/ide/${{ steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace if steps['parse-devspaces-values'].output.content.users[parameters.userSlug] else (parameters.userSlug + '-devspaces-' + parameters.namespaceSuffix) }}/${{ parameters.appName }}
-      - title: GitHub Application Repository
-        icon: github
-        url: ${{ steps['publish'].output.remoteUrl }}
-      - title: catalog-info.yaml
-        icon: github
-        url: ${{ steps['publish'].output.repoContentsUrl }}/catalog-info.yaml
-      - title: Application Deployment Chart Repo (${{ parameters.appName }}-deploy)
-        icon: github
+        url: ${{ steps.settings.output.entity.spec.devSpacesUrl }}#https://${{ (parameters.repoUrl | parseRepoUrl).host }}/scm/${{ (parameters.repoUrl | parseRepoUrl).project | lower }}/${{ (parameters.repoUrl | parseRepoUrl).repo }}.git?new&devfilePath=devfile.yaml&namespace=${{ steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace if (parameters.provisionDevSpaces and steps['parse-devspaces-values'].output.content.users[parameters.userSlug]) else (parameters.userSlug + '-devspaces-' + parameters.namespaceSuffix) }}
+      - title: Open Quarkus Source Repo in Bitbucket
+        icon: scmp
+        url: ${{ steps['publish-app-repo'].output.remoteUrl }}
+      - title: Open Standalone <app>-deploy Repo in Bitbucket
+        icon: scmp
         url: ${{ steps['publish-deploy-repo'].output.remoteUrl }}
-      - title: Jenkinsfile CI/CD Pipeline
-        icon: github
-        url: ${{ steps['publish'].output.repoContentsUrl }}/Jenkinsfile
-      - title: Dev Spaces User Namespaces Helm values.yaml
-        icon: github
-        url: https://github.com/${{ parameters.githubOwner }}/${{ parameters.gitopsRepoName }}/blob/main/charts/devspaces-user-namespaces/values.yaml
