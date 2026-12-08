@@ -10,26 +10,26 @@
     "build:all": "backstage-cli repo build --all",
     "clean": "backstage-cli repo clean",
     "test": "backstage-cli repo test --watchAll=false",
-    "export:scmauth": "yarn --cwd bitbucket-server-scmauth export-dynamic",
-    "export:servicenow-cmdb": "yarn --cwd scaffolder-backend-module-servicenow-cmdb export-dynamic"
+    "build:servicenow-cmdb": "npm --workspace=scaffolder-backend-module-servicenow-cmdb run build",
+    "test:servicenow-cmdb": "npm --workspace=scaffolder-backend-module-servicenow-cmdb run test -- --watchAll=false",
+    "export:servicenow-cmdb": "npm --workspace=scaffolder-backend-module-servicenow-cmdb run export-dynamic",
+    "pack:servicenow-cmdb": "npm --workspace=scaffolder-backend-module-servicenow-cmdb run pack-dynamic",
+    "export:scmauth": "npm --workspace=bitbucket-server-scmauth run export-dynamic"
   },
-  "workspaces": {
-    "packages": [
-      "bitbucket-server-scmauth",
-      "scaffolder-backend-module-servicenow-cmdb"
-    ]
-  },
+  "workspaces": [
+    "bitbucket-server-scmauth",
+    "scaffolder-backend-module-servicenow-cmdb"
+  ],
   "devDependencies": {
-    "@backstage/cli": "backstage:^",
-    "@backstage/cli-defaults": "backstage:^",
+    "@backstage/cli": "^0.36.8",
+    "@backstage/cli-defaults": "^0.1.8",
     "@types/jest": "^29.5.14",
     "jest": "^29.7.0",
     "jest-environment-jsdom": "^29.7.0",
     "typescript": "~5.8.0"
   },
-  "resolutions": {
+  "overrides": {
     "@types/react": "^18",
     "@types/react-dom": "^18"
-  },
-  "packageManager": "yarn@4.5.3"
+  }
 }

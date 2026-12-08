@@ -10,34 +10,27 @@ This directory contains the TypeScript source workspace, pre-exported assets, an
 
 ---
 
-## Building & Exporting `bitbucket-server-scmauth` from Source
+## Building & Exporting with Pure `npm` (No Yarn Required)
 
-You can either drop `plugins/bitbucket-server-scmauth/` straight into `plugins/` of an existing RHDH dynamic-plugin packaging repository (alongside Snyk, DX, etc.) **or** build it directly inside this `plugins/` Yarn 4 workspace:
+This `plugins/` workspace is configured for **pure `npm`** (no Yarn or Corepack required — `legacy-peer-deps=true` is set in `.npmrc`, all `@backstage/*` versions are pinned explicitly, and `scaffolder-backend-module-servicenow-cmdb/scripts/export-dynamic.mjs` exports the RHDH 1.10 dynamic bundle using Node + `npm pack`):
 
 ```bash
 cd plugins
-corepack enable
-yarn plugin import https://versions.backstage.io/v1/releases/1.49.2/yarn-plugin
-yarn install
+npm install
 
 # 1. Type-check, unit-test, and build TypeScript source
-yarn tsc
-yarn test
-yarn build:all
+npm run tsc
+npm run test:servicenow-cmdb
+npm run build:servicenow-cmdb
 
-# 2. Export RHDH 1.10 dynamic plugins
-yarn export:scmauth
-yarn export:servicenow-cmdb
+# 2. Export & pack RHDH 1.10 dynamic plugin tarball into plugins/dist/
+npm run pack:servicenow-cmdb
 
-# 3A. Package as OCI image (recommended alongside Snyk / DX):
+# 3. Print sha512 integrity hash for dynamic-plugins.yaml
+echo "sha512-$(openssl dgst -sha512 -binary dist/internal-plugin-scaffolder-backend-module-servicenow-cmdb-dynamic-0.1.0.tgz | openssl base64 -A)"
+
+# Optional: Package as OCI image (recommended alongside Snyk / DX)
 cd scaffolder-backend-module-servicenow-cmdb
 npx @red-hat-developer-hub/cli@1.10.8 plugin package \
   --tag quay.apps.example.com/rhdh/plugin-scaffolder-servicenow-cmdb:0.1.0
-cd ../bitbucket-server-scmauth
-npx @red-hat-developer-hub/cli@1.10.8 plugin package \
-  --tag quay.apps.example.com/rhdh/plugin-bitbucket-server-scmauth:0.1.0
-
-# 3B. Or pack as .tgz tarball into plugins/dist/ and print sha512 integrity:
-npm pack ./dist-dynamic --pack-destination ../dist
-echo "sha512-$(openssl dgst -sha512 -binary ../dist/internal-plugin-bitbucket-server-scmauth-dynamic-0.1.0.tgz | openssl base64 -A)"
 ```
