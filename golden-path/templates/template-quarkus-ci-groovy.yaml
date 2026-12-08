@@ -35,7 +35,7 @@ spec:
       properties:
         repoUrl:
           title: Bitbucket Data Center Repository
-          description: Select your Bitbucket Project and new microservice name (creates <repo> and <repo>-deploy).
+          description: Select your Bitbucket Project and new microservice name (creates <repo> and <repo>-deploy using your Bitbucket OAuth 2.0 credentials).
           type: string
           ui:field: RepoUrlPicker
           ui:autofocus: true
@@ -46,6 +46,12 @@ spec:
               - PLAT
               - PAY
               - RET
+            requestUserCredentials:
+              secretsKey: USER_OAUTH_TOKEN
+              additionalScopes:
+                bitbucket:
+                  - PROJECT_ADMIN
+                  - REPO_WRITE
         appDescription:
           title: Service Description
           type: string
@@ -163,6 +169,7 @@ spec:
       input:
         url: https://${{ steps.settings.output.entity.spec.bitbucketHost }}/projects/${{ steps.settings.output.entity.spec.devspacesGitopsProject }}/repos/${{ steps.settings.output.entity.spec.devspacesGitopsRepo }}/browse/values.yaml?at=${{ steps.settings.output.entity.spec.devspacesGitopsBranch }}
         targetPath: ./values.yaml
+        token: ${{ secrets.USER_OAUTH_TOKEN }}
 
     - id: parse-devspaces-values
       name: 4. Check if Developer Already Has a Dev Spaces Namespace
@@ -200,6 +207,7 @@ spec:
         targetBranch: ${{ steps.settings.output.entity.spec.devspacesGitopsBranch }}
         title: "feat(devspaces): provision namespace ${{ parameters.userSlug }}-devspaces-${{ parameters.namespaceSuffix }} for ${{ parameters.openShiftUser }}"
         description: "Automated Dev Spaces developer namespace & workspace provisioning from Quarkus Golden Path."
+        token: ${{ secrets.USER_OAUTH_TOKEN }}
 
     - id: clean-devspaces-values
       name: 7. Clean values.yaml from Workspace After Dev Spaces Check
@@ -254,6 +262,7 @@ spec:
         defaultBranch: main
         repoVisibility: private
         gitCommitMessage: "feat: scaffold Quarkus 3 / Java 21 service ${{ (parameters.repoUrl | parseRepoUrl).repo }}"
+        token: ${{ secrets.USER_OAUTH_TOKEN }}
 
     - id: register
       name: 10. Register Component in RHDH Catalog
@@ -301,6 +310,7 @@ spec:
         defaultBranch: main
         repoVisibility: private
         gitCommitMessage: "feat(gitops): scaffold standalone ${{ (parameters.repoUrl | parseRepoUrl).repo }}-deploy Helm chart"
+        token: ${{ secrets.USER_OAUTH_TOKEN }}
 
     # ── 5. Optional Argo CD Application Wiring ──
     - id: create-argocd-app
@@ -333,6 +343,7 @@ spec:
       input:
         url: https://${{ steps.settings.output.entity.spec.bitbucketHost }}/projects/${{ parameters.ciPipelinesProject or steps.settings.output.entity.spec.ciPipelinesProject or 'PLAT' }}/repos/${{ parameters.ciPipelinesRepo or steps.settings.output.entity.spec.ciPipelinesRepo or 'ci-pipelines' }}/browse/${{ parameters.ciPipelinesFilePath or steps.settings.output.entity.spec.ciPipelinesFilePath or 'cipipelines.groovy' }}?at=${{ parameters.ciPipelinesTargetBranch or steps.settings.output.entity.spec.ciPipelinesBranch or 'main' }}
         targetPath: ./${{ parameters.ciPipelinesFilePath or steps.settings.output.entity.spec.ciPipelinesFilePath or 'cipipelines.groovy' }}
+        token: ${{ secrets.USER_OAUTH_TOKEN }}
 
     - id: read-ci-groovy
       name: 16. Read cipipelines.groovy Raw Content for Idempotency Check
@@ -369,6 +380,7 @@ spec:
           - **Repository Added to `ciRepos`:** `${{ (parameters.repoUrl | parseRepoUrl).repo }}`
           - **Bitbucket Project:** `${{ (parameters.repoUrl | parseRepoUrl).project }}`
           - **Owning Team:** `${{ parameters.ownerGroup }}` (`${{ steps['fetch-team'].output.entity.metadata.annotations['platform.idp/app-id'] | default('APP-1042') }}`)
+        token: ${{ secrets.USER_OAUTH_TOKEN }}
 
     # ── 7. Optional ServiceNow CMDB Registration ──
     - id: register-servicenow

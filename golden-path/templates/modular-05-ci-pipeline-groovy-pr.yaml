@@ -1,8 +1,9 @@
 # ==============================================================================
 # Modular Golden Path — Piece 5: Register Repo in cipipelines.groovy (Bitbucket PR)
-# Standalone single-purpose template: fetches `cipipelines.groovy`, checks if the
-# repository is already present in `def ciRepos = [ ... ]`, safely appends
-# `[ repo: "<appRepoName>" ]` without touching Groovy functions below it, and
+# Standalone single-purpose template: uses RepoUrlPicker with per-user Bitbucket
+# Data Center OAuth 2.0 (`requestUserCredentials` -> `USER_OAUTH_TOKEN`), fetches
+# `cipipelines.groovy`, checks idempotency, appends `[ repo: "<appRepoName>" ]`
+# to `def ciRepos = [ ... ]` without touching Groovy functions below it, and
 # opens a single-file Bitbucket Data Center Pull Request.
 # ==============================================================================
 apiVersion: scaffolder.backstage.io/v1beta3
@@ -11,16 +12,17 @@ metadata:
   name: modular-05-ci-pipeline-groovy-pr
   title: "5. Register Service in Jenkins cipipelines.groovy (Bitbucket PR Only)"
   description: >
-    Standalone CI registration template. Fetches cipipelines.groovy from Bitbucket
-    Data Center, checks idempotency, appends [ repo: "<appRepoName>" ] to
-    def ciRepos = [ ... ] without modifying Groovy functions below it, and opens
-    a Pull Request.
+    Standalone CI registration template with per-user Bitbucket Data Center OAuth 2.0.
+    Fetches cipipelines.groovy, checks idempotency, appends [ repo: "<appRepoName>" ]
+    to def ciRepos = [ ... ] without modifying Groovy functions below it, and opens
+    a Pull Request using the logged-in user's OAuth token.
   tags:
     - modular
     - step-5
     - jenkins
     - groovy
     - bitbucket
+    - oauth2
     - ci-pipelines
 spec:
   owner: group:default/platform-team
@@ -38,26 +40,29 @@ spec:
           ui:autofocus: true
           pattern: '^[a-zA-Z0-9._-]+$'
 
-    - title: 2. CI Pipelines Bitbucket Repository (cipipelines.groovy)
+    - title: 2. CI Pipelines Bitbucket Repository & OAuth 2.0 Login (cipipelines.groovy)
       required:
-        - bitbucketHost
-        - ciBitbucketProject
-        - ciBitbucketRepo
+        - ciRepoUrl
         - ciGroovyFilePath
         - targetBranch
       properties:
-        bitbucketHost:
-          title: Bitbucket Data Center Host
+        ciRepoUrl:
+          title: CI Pipelines Bitbucket Data Center Repository
+          description: Select the Bitbucket host, CI Project Key, and CI Pipelines repository slug (triggers Bitbucket OAuth 2.0 token injection).
           type: string
-          default: bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
-        ciBitbucketProject:
-          title: Bitbucket Project Key
-          type: string
-          default: PLAT
-        ciBitbucketRepo:
-          title: CI Pipelines Repository Name
-          type: string
-          default: ci-pipelines
+          ui:field: RepoUrlPicker
+          ui:options:
+            allowedHosts:
+              - bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+            allowedProjects:
+              - PLAT
+              - PAY
+              - RET
+            requestUserCredentials:
+              secretsKey: USER_OAUTH_TOKEN
+              additionalScopes:
+                bitbucket:
+                  - REPO_WRITE
         ciGroovyFilePath:
           title: Repo-Relative Path to Groovy File
           description: Exact path inside the CI repo (e.g. cipipelines.groovy or vars/cipipelines.groovy).
@@ -73,8 +78,9 @@ spec:
       name: 1. Fetch cipipelines.groovy from Bitbucket Data Center
       action: fetch:plain:file
       input:
-        url: https://${{ parameters.bitbucketHost }}/projects/${{ parameters.ciBitbucketProject }}/repos/${{ parameters.ciBitbucketRepo }}/browse/${{ parameters.ciGroovyFilePath }}?at=${{ parameters.targetBranch }}
+        url: https://${{ (parameters.ciRepoUrl | parseRepoUrl).host }}/projects/${{ (parameters.ciRepoUrl | parseRepoUrl).project }}/repos/${{ (parameters.ciRepoUrl | parseRepoUrl).repo }}/browse/${{ parameters.ciGroovyFilePath }}?at=${{ parameters.targetBranch }}
         targetPath: ./${{ parameters.ciGroovyFilePath }}
+        token: ${{ secrets.USER_OAUTH_TOKEN }}
 
     - id: read-ci-groovy
       name: 2. Read Raw Groovy File for Idempotency Check
@@ -101,7 +107,7 @@ spec:
       if: ${{ not (('"' + parameters.appRepoName + '"') in steps['read-ci-groovy'].output.content or ("'" + parameters.appRepoName + "'") in steps['read-ci-groovy'].output.content) }}
       action: publish:bitbucketServer:pull-request
       input:
-        repoUrl: ${{ parameters.bitbucketHost }}?project=${{ parameters.ciBitbucketProject }}&repo=${{ parameters.ciBitbucketRepo }}
+        repoUrl: ${{ parameters.ciRepoUrl }}
         sourceBranch: feat/ci-register-${{ parameters.appRepoName }}
         targetBranch: ${{ parameters.targetBranch }}
         title: "chore(ci): add ${{ parameters.appRepoName }} to ${{ parameters.ciGroovyFilePath }}"
@@ -109,13 +115,14 @@ spec:
           ## Register Repository in `ciRepos`
           - **Repository Added:** `${{ parameters.appRepoName }}`
           - **File Updated:** `${{ parameters.ciGroovyFilePath }}`
+        token: ${{ secrets.USER_OAUTH_TOKEN }}
 
   output:
     text:
       - title: CI Pipeline Registration Status
         content: |
           - **Repository:** `${{ parameters.appRepoName }}`
-          - **Target File:** `${{ parameters.ciBitbucketProject }}/${{ parameters.ciBitbucketRepo }}/${{ parameters.ciGroovyFilePath }}` (`${{ parameters.targetBranch }}`)
+          - **Target File:** `${{ (parameters.ciRepoUrl | parseRepoUrl).project }}/${{ (parameters.ciRepoUrl | parseRepoUrl).repo }}/${{ parameters.ciGroovyFilePath }}` (`${{ parameters.targetBranch }}`)
           - **Action Taken:** ${{ 'Already registered in ciRepos — no PR required.' if (('"' + parameters.appRepoName + '"') in steps['read-ci-groovy'].output.content or ("'" + parameters.appRepoName + "'") in steps['read-ci-groovy'].output.content) else ('Opened Bitbucket PR: ' + steps['open-pr'].output.pullRequestUrl) }}
     links:
       - title: Review Bitbucket Pull Request
