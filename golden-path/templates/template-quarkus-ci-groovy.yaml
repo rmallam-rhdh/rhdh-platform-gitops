@@ -360,10 +360,11 @@ spec:
         files:
           - file: ./${{ parameters.ciPipelinesFilePath or steps.settings.output.entity.spec.ciPipelinesFilePath or 'cipipelines.groovy' }}
             matchRegex: true
-            find: '(\bdef\s+ciRepos\s*=\s*\[(?:\s*(?://[^\n]*\n)?\s*\[[^\]]*\]\s*,)*\s*(?://[^\n]*\n)?\s*\[[^\]]*\])\s*,?\s*\]'
+            find: '(\bdef\s+ciRepos\s*=\s*\[(?:\s*(?://[^\n]*\n)?\s*\[[^\]]*\]\s*,)*(?:\s*//[^\n]*)*\s*?)(?:\r?\n([ \t]*)|([ \t]*))(\[[^\]]*\])\s*,?\s*\]'
             replaceWith: |-
-              $1,
-                [ repo: "${{ (parameters.repoUrl | parseRepoUrl).repo }}" ]
+              $1
+              $2$3$4,
+              $2$3[repo: '${{ (parameters.repoUrl | parseRepoUrl).repo }}'],
               ]
 
     - id: publish-ci-groovy-pr

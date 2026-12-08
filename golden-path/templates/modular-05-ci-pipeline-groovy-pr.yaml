@@ -96,10 +96,11 @@ spec:
         files:
           - file: ./${{ parameters.ciGroovyFilePath }}
             matchRegex: true
-            find: '(\bdef\s+ciRepos\s*=\s*\[(?:\s*(?://[^\n]*\n)?\s*\[[^\]]*\]\s*,)*\s*(?://[^\n]*\n)?\s*\[[^\]]*\])\s*,?\s*\]'
+            find: '(\bdef\s+ciRepos\s*=\s*\[(?:\s*(?://[^\n]*\n)?\s*\[[^\]]*\]\s*,)*(?:\s*//[^\n]*)*\s*?)(?:\r?\n([ \t]*)|([ \t]*))(\[[^\]]*\])\s*,?\s*\]'
             replaceWith: |-
-              $1,
-                [ repo: "${{ parameters.appRepoName }}" ]
+              $1
+              $2$3$4,
+              $2$3[repo: '${{ parameters.appRepoName }}'],
               ]
 
     - id: open-pr
