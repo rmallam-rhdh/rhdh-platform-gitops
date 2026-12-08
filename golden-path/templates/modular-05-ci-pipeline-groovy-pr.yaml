@@ -96,12 +96,10 @@ spec:
         files:
           - file: ./${{ parameters.ciGroovyFilePath }}
             matchRegex: true
-            find: '(\bdef\s+ciRepos\s*=\s*\[(?:\s*(?://[^\n]*\n)?\s*\[[^\]]*\]\s*,)*(?:\s*//[^\n]*)*\s*?)(?:\r?\n([ \t]*)|([ \t]*))(\[[^\]]*\])\s*,?\s*\]'
+            find: '(\bdef\s+ciRepos\s*=\s*\[(?:(?:\s*//[^\n]*\n)*\s*\[[^\]]*\][ \t]*,)*(?:[ \t]*(?://[^\n]*)?\r?\n)*)([ \t]*)(\[[^\]]*\])[ \t]*,?((?:\r?\n[ \t]*(?://[^\n]*)?)*\r?\n[ \t]*\]|[ \t]*\])'
             replaceWith: |-
-              $1
-              $2$3$4,
-              $2$3[repo: '${{ parameters.appRepoName }}'],
-              ]
+              $1$2$3,
+              $2[repo: '${{ parameters.appRepoName }}'],$4
 
     - id: open-pr
       name: 4. Open Bitbucket Pull Request (Skipped if Already Present)

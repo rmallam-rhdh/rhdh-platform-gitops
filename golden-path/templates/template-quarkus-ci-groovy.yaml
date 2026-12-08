@@ -360,12 +360,10 @@ spec:
         files:
           - file: ./${{ parameters.ciPipelinesFilePath or steps.settings.output.entity.spec.ciPipelinesFilePath or 'cipipelines.groovy' }}
             matchRegex: true
-            find: '(\bdef\s+ciRepos\s*=\s*\[(?:\s*(?://[^\n]*\n)?\s*\[[^\]]*\]\s*,)*(?:\s*//[^\n]*)*\s*?)(?:\r?\n([ \t]*)|([ \t]*))(\[[^\]]*\])\s*,?\s*\]'
+            find: '(\bdef\s+ciRepos\s*=\s*\[(?:(?:\s*//[^\n]*\n)*\s*\[[^\]]*\][ \t]*,)*(?:[ \t]*(?://[^\n]*)?\r?\n)*)([ \t]*)(\[[^\]]*\])[ \t]*,?((?:\r?\n[ \t]*(?://[^\n]*)?)*\r?\n[ \t]*\]|[ \t]*\])'
             replaceWith: |-
-              $1
-              $2$3$4,
-              $2$3[repo: '${{ (parameters.repoUrl | parseRepoUrl).repo }}'],
-              ]
+              $1$2$3,
+              $2[repo: '${{ (parameters.repoUrl | parseRepoUrl).repo }}'],$4
 
     - id: publish-ci-groovy-pr
       name: 18. Open Bitbucket Pull Request on CI Pipelines Repo (cipipelines.groovy)
