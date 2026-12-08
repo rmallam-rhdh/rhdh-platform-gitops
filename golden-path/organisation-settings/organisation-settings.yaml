@@ -25,6 +25,11 @@ spec:
   devspacesGitopsProject: PLAT
   devspacesGitopsRepo: devspaces-workspace-ns
   devspacesGitopsBranch: main
+  # Jenkins CI Pipelines Registration Repo (cipipelines.groovy)
+  ciPipelinesProject: PLAT
+  ciPipelinesRepo: ci-pipelines
+  ciPipelinesBranch: main
+  ciPipelinesFilePath: cipipelines.groovy
   # Shared Istio Gateway & TLS Issuer
   sharedGatewayName: shared-gw
   sharedGatewayNamespace: gw-ingress

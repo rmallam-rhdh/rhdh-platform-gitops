@@ -1,0 +1,420 @@
+---
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: acme-quarkus-ci-groovy-golden-path
+  title: Quarkus 3 / Java 21 Enterprise Golden Path (+ Jenkins cipipelines.groovy PR)
+  description: >
+    Copy of the Quarkus 3 / Java 21 Enterprise Golden Path enhanced with automated
+    Jenkins cipipelines.groovy registration via Bitbucket Data Center Pull Request.
+    Parses def ciRepos = [ ... ] in cipipelines.groovy, checks idempotency, safely
+    appends the newly scaffolded Quarkus repository without touching Groovy functions
+    below ciRepos, and opens a clean single-file PR on the CI pipelines repository.
+  tags:
+    - quarkus
+    - java-21
+    - golden-path
+    - bitbucket
+    - jenkins
+    - groovy
+    - devspaces
+    - gitops
+    - service-mesh
+    - helm
+    - servicenow
+spec:
+  owner: group:default/platform-team
+  type: service
+
+  parameters:
+    - title: 1. Service Identity & Owning Team
+      required:
+        - repoUrl
+        - appDescription
+        - ownerGroup
+      properties:
+        repoUrl:
+          title: Bitbucket Data Center Repository
+          description: Select your Bitbucket Project and new microservice name (creates <repo> and <repo>-deploy).
+          type: string
+          ui:field: RepoUrlPicker
+          ui:autofocus: true
+          ui:options:
+            allowedHosts:
+              - bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+            allowedProjects:
+              - PLAT
+              - PAY
+              - RET
+        appDescription:
+          title: Service Description
+          type: string
+          default: Enterprise Quarkus 3 / Java 21 microservice with Ambient Service Mesh and Jenkins CI registration
+        ownerGroup:
+          title: Owning Team Group
+          description: Select your Team Group from the RHDH Catalog (auto-loads APPID, namespace, Jira, Vault, PagerDuty, ServiceNow, and Dynatrace IDs).
+          type: string
+          default: group:default/team-payments
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+              spec.type: team
+        port:
+          title: Container HTTP Port
+          type: integer
+          default: 8080
+
+    - title: 2. Dev Spaces Namespace, Deployment Chart & Optional Integrations
+      required:
+        - openShiftUser
+        - userSlug
+        - namespaceSuffix
+      properties:
+        provisionDevSpaces:
+          title: Check / Provision Dev Spaces Developer Namespace (Bitbucket PR to devspaces-workspace-ns)
+          type: boolean
+          default: true
+        openShiftUser:
+          title: OpenShift Username (che.eclipse.org/username)
+          type: string
+          default: cluster-admin
+        userSlug:
+          title: Developer Key in devspaces-workspace-ns/values.yaml
+          type: string
+          default: cluster-admin
+          pattern: '^[a-z0-9]([-a-z0-9]{0,20}[a-z0-9])?$'
+        namespaceSuffix:
+          title: Namespace Suffix (Used ONLY if userSlug is not yet in values.yaml)
+          type: string
+          default: q9m4x
+          pattern: '^[a-z0-9]{4,8}$'
+
+        enableTeamCertificate:
+          title: Create Team Venafi TLS Certificate & ReferenceGrant in <app>-deploy?
+          description: Keep checked on the first service in the team namespace; uncheck for sibling path-routed services sharing the namespace TLS secret.
+          type: boolean
+          default: true
+        routePathPrefix:
+          title: Shared Gateway HTTPRoute Path Prefix (leave empty to default to /<repo>)
+          type: string
+          default: ""
+
+        createArgoCdApp:
+          title: Create Argo CD Application pointing to <app>-deploy?
+          type: boolean
+          default: false
+        registerInServiceNow:
+          title: Register Component in ServiceNow CMDB (servicenow:cmdb:publish)?
+          type: boolean
+          default: false
+        changeRequestNumber:
+          title: ServiceNow Change Request Number (if ServiceNow enabled)
+          type: string
+          default: CHG0042100
+
+    - title: 3. Jenkins CI Pipeline Registration (cipipelines.groovy)
+      properties:
+        registerInCiPipelines:
+          title: Register New Quarkus Repo in cipipelines.groovy (Bitbucket PR)?
+          description: 'Fetches cipipelines.groovy, checks if the repo is already in def ciRepos, appends [ repo: "<app>" ], and opens a Bitbucket PR.'
+          type: boolean
+          default: true
+        ciPipelinesProject:
+          title: CI Pipelines Bitbucket Project Override (Optional)
+          description: Leave empty to use ciPipelinesProject from golden-path-organisation-settings (PLAT).
+          type: string
+          default: ""
+        ciPipelinesRepo:
+          title: CI Pipelines Bitbucket Repository Override (Optional)
+          description: Leave empty to use ciPipelinesRepo from golden-path-organisation-settings (ci-pipelines).
+          type: string
+          default: ""
+        ciPipelinesFilePath:
+          title: Repo-Relative Path to cipipelines.groovy Override (Optional)
+          description: Leave empty to use ciPipelinesFilePath from golden-path-organisation-settings (cipipelines.groovy).
+          type: string
+          default: ""
+        ciPipelinesTargetBranch:
+          title: CI Pipelines Target Branch Override (Optional)
+          description: Leave empty to use ciPipelinesBranch from golden-path-organisation-settings (main).
+          type: string
+          default: ""
+
+  steps:
+    # ── 1. Load Global Organisation Settings & Team Group Metadata ──
+    - id: settings
+      name: 1. Load Global Organisation Settings (resource:default/golden-path-organisation-settings)
+      action: catalog:fetch
+      input:
+        entityRef: resource:default/golden-path-organisation-settings
+
+    - id: fetch-team
+      name: 2. Load Owning Team Metadata from RHDH Catalog
+      action: catalog:fetch
+      input:
+        entityRef: ${{ parameters.ownerGroup }}
+
+    # ── 2. Dev Spaces User Namespace Check & PR (devspaces-workspace-ns/values.yaml) ──
+    - id: fetch-devspaces-values
+      name: 3. Fetch values.yaml from devspaces-workspace-ns Bitbucket Repo
+      if: ${{ parameters.provisionDevSpaces }}
+      action: fetch:plain:file
+      input:
+        url: https://${{ steps.settings.output.entity.spec.bitbucketHost }}/projects/${{ steps.settings.output.entity.spec.devspacesGitopsProject }}/repos/${{ steps.settings.output.entity.spec.devspacesGitopsRepo }}/browse/values.yaml?at=${{ steps.settings.output.entity.spec.devspacesGitopsBranch }}
+        targetPath: ./values.yaml
+
+    - id: parse-devspaces-values
+      name: 4. Check if Developer Already Has a Dev Spaces Namespace
+      if: ${{ parameters.provisionDevSpaces }}
+      action: roadiehq:utils:fs:parse
+      input:
+        path: ./values.yaml
+        parser: yaml
+
+    - id: append-user-to-devspaces-values
+      name: 5. Append New Developer to devspaces-workspace-ns/values.yaml (Skipped if Exists)
+      if: ${{ parameters.provisionDevSpaces and (not steps['parse-devspaces-values'].output.content.users[parameters.userSlug]) }}
+      action: roadiehq:utils:fs:append
+      input:
+        path: ./values.yaml
+        content: |2
+
+            ${{ parameters.userSlug }}:
+              openShiftUser: ${{ parameters.openShiftUser | dump }}
+              namespace: ${{ (parameters.userSlug + "-devspaces-" + parameters.namespaceSuffix) | dump }}
+              appId: ${{ (steps['fetch-team'].output.entity.metadata.annotations['platform.idp/app-id'] | default('APP-1042')) | dump }}
+              groupName: ${{ parameters.ownerGroup | dump }}
+              initialAppName: ${{ (parameters.repoUrl | parseRepoUrl).repo | dump }}
+              initialAppRepoUrl: ${{ ("https://" + (parameters.repoUrl | parseRepoUrl).host + "/scm/" + ((parameters.repoUrl | parseRepoUrl).project | lower) + "/" + (parameters.repoUrl | parseRepoUrl).repo + ".git") | dump }}
+              initialAppPort: ${{ parameters.port }}
+              runtimeCommand: "mvn quarkus:dev"
+
+    - id: publish-devspaces-values-pr
+      name: 6. Open Bitbucket PR to devspaces-workspace-ns (Skipped if Exists)
+      if: ${{ parameters.provisionDevSpaces and (not steps['parse-devspaces-values'].output.content.users[parameters.userSlug]) }}
+      action: publish:bitbucketServer:pull-request
+      input:
+        repoUrl: ${{ steps.settings.output.entity.spec.bitbucketHost }}?project=${{ steps.settings.output.entity.spec.devspacesGitopsProject }}&repo=${{ steps.settings.output.entity.spec.devspacesGitopsRepo }}
+        sourceBranch: rhdh/devspaces-user-${{ parameters.userSlug }}-${{ (parameters.repoUrl | parseRepoUrl).repo }}
+        targetBranch: ${{ steps.settings.output.entity.spec.devspacesGitopsBranch }}
+        title: "feat(devspaces): provision namespace ${{ parameters.userSlug }}-devspaces-${{ parameters.namespaceSuffix }} for ${{ parameters.openShiftUser }}"
+        description: "Automated Dev Spaces developer namespace & workspace provisioning from Quarkus Golden Path."
+
+    - id: clean-devspaces-values
+      name: 7. Clean values.yaml from Workspace After Dev Spaces Check
+      if: ${{ parameters.provisionDevSpaces }}
+      action: fs:delete
+      input:
+        files:
+          - values.yaml
+
+    # ── 3. Render & Push Application Source Repo (<app>) ──
+    - id: fetch-skeleton
+      name: 8. Render Quarkus 3 / Java 21 Source Repo (Pure App Code, Devfile & Catalog)
+      action: fetch:template
+      input:
+        url: ../skeletons/skeleton-quarkus-golden-path
+        targetPath: ./app-repo
+        values:
+          appId: ${{ steps['fetch-team'].output.entity.metadata.annotations['platform.idp/app-id'] | default('APP-1042') }}
+          groupName: ${{ parameters.ownerGroup }}
+          appName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          deployRepoName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}-deploy
+          appDescription: ${{ parameters.appDescription }}
+          githubOwner: ${{ (parameters.repoUrl | parseRepoUrl).project }}
+          gitopsRepoName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}-deploy
+          systemName: ${{ (parameters.repoUrl | parseRepoUrl).project | lower }}
+          systemDescription: "Enterprise Golden Path Platform System"
+          port: ${{ parameters.port }}
+          targetNamespace: ${{ (steps['fetch-team'].output.entity.metadata.annotations['platform.idp/namespace-prefix'] | default('apps')) + '-app' }}
+          clusterBaseDomain: ${{ steps.settings.output.entity.spec.clusterBaseDomain }}
+          sonarHostUrl: http://sonarqube.sonarqube.svc:9000
+          devSpacesBaseUrl: ${{ steps.settings.output.entity.spec.devSpacesUrl }}
+          workspaceNamespace: ${{ steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace if (parameters.provisionDevSpaces and steps['parse-devspaces-values'].output.content.users[parameters.userSlug]) else (parameters.userSlug + '-devspaces-' + parameters.namespaceSuffix) }}
+          kubernetesId: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          argocdAppSelector: ${{ 'backstage-name=' + (parameters.repoUrl | parseRepoUrl).repo }}
+          jenkinsJobFullName: ${{ (steps['fetch-team'].output.entity.metadata.annotations['platform.idp/jenkins-folder'] | default('default')) + '/' + (parameters.repoUrl | parseRepoUrl).repo }}
+          sonarProjectKey: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          artifactoryImageName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          vaultNamespace: ${{ steps['fetch-team'].output.entity.metadata.annotations['vault.io/namespace'] | default('shared/nonprod') }}
+          vaultSecretsPath: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          jiraProjectKey: ${{ steps['fetch-team'].output.entity.metadata.annotations['jira/project-key'] | default('IDP') }}
+          pagerDutyServiceId: ${{ steps['fetch-team'].output.entity.metadata.annotations['pagerduty.com/service-id'] | default('') }}
+          serviceNowEntityId: ${{ steps['fetch-team'].output.entity.metadata.annotations['servicenow.com/entity-id'] | default('component:default/' + (parameters.repoUrl | parseRepoUrl).repo) }}
+          dynatraceEntityId: ${{ steps['fetch-team'].output.entity.metadata.annotations['dynatrace.com/dynatrace-entity-id'] | default('') }}
+
+    - id: publish-app-repo
+      name: 9. Create & Push Quarkus Source Repo (<app>) in Bitbucket Data Center
+      action: publish:bitbucketServer
+      input:
+        repoUrl: ${{ parameters.repoUrl }}
+        sourcePath: ./app-repo
+        description: "${{ parameters.appDescription }} (Quarkus Source Code)"
+        defaultBranch: main
+        repoVisibility: private
+        gitCommitMessage: "feat: scaffold Quarkus 3 / Java 21 service ${{ (parameters.repoUrl | parseRepoUrl).repo }}"
+
+    - id: register
+      name: 10. Register Component in RHDH Catalog
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ steps['publish-app-repo'].output.repoContentsUrl }}
+        catalogInfoPath: /catalog-info.yaml
+
+    # ── 4. Render & Push Standalone Self-Contained <app>-deploy Helm Chart Repo ──
+    - id: fetch-deploy-chart
+      name: 11. Render Standalone <app>-deploy Helm Chart (Service Mesh + Venafi TLS — No Central Chart Dep)
+      action: fetch:template
+      input:
+        url: ../skeletons/skeleton-service-deploy
+        targetPath: ./deploy-repo
+        copyWithoutTemplating:
+          - templates/*.yaml
+        values:
+          runtimeType: quarkus
+          bootstrapImageRepo: registry.access.redhat.com/ubi9/openjdk-21-runtime
+          bootstrapImageTag: latest
+          appId: ${{ steps['fetch-team'].output.entity.metadata.annotations['platform.idp/app-id'] | default('APP-1042') }}
+          groupName: ${{ parameters.ownerGroup }}
+          appName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          appDescription: ${{ parameters.appDescription }}
+          systemName: ${{ (parameters.repoUrl | parseRepoUrl).project | lower }}
+          port: ${{ parameters.port }}
+          targetNamespace: ${{ (steps['fetch-team'].output.entity.metadata.annotations['platform.idp/namespace-prefix'] | default('apps')) + '-app' }}
+          clusterBaseDomain: ${{ steps.settings.output.entity.spec.clusterBaseDomain }}
+          sharedGatewayName: ${{ steps.settings.output.entity.spec.sharedGatewayName }}
+          sharedGatewayNamespace: ${{ steps.settings.output.entity.spec.sharedGatewayNamespace }}
+          teamIngressHost: ${{ (steps['fetch-team'].output.entity.metadata.annotations['platform.idp/namespace-prefix'] | default('apps')) + '-app.' + steps.settings.output.entity.spec.clusterBaseDomain }}
+          routePathPrefix: ${{ parameters.routePathPrefix if parameters.routePathPrefix else ('/' + (parameters.repoUrl | parseRepoUrl).repo) }}
+          enableTeamCertificate: ${{ parameters.enableTeamCertificate }}
+          venafiIssuerName: ${{ steps.settings.output.entity.spec.venafiIssuerName }}
+          venafiIssuerKind: ClusterIssuer
+
+    - id: publish-deploy-repo
+      name: 12. Create & Push Standalone <app>-deploy Repo in Bitbucket Data Center
+      action: publish:bitbucketServer
+      input:
+        repoUrl: ${{ (parameters.repoUrl | parseRepoUrl).host }}?project=${{ (parameters.repoUrl | parseRepoUrl).project }}&repo=${{ (parameters.repoUrl | parseRepoUrl).repo }}-deploy
+        sourcePath: ./deploy-repo
+        description: "Standalone Argo CD Helm Deployment Chart for ${{ (parameters.repoUrl | parseRepoUrl).repo }} (EDEV/NPRD/PRD + Ambient Mesh)"
+        defaultBranch: main
+        repoVisibility: private
+        gitCommitMessage: "feat(gitops): scaffold standalone ${{ (parameters.repoUrl | parseRepoUrl).repo }}-deploy Helm chart"
+
+    # ── 5. Optional Argo CD Application Wiring ──
+    - id: create-argocd-app
+      name: 13. Create Argo CD Application for <app>-deploy (Optional)
+      if: ${{ parameters.createArgoCdApp }}
+      action: argocd:create-resources
+      input:
+        appName: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+        argoInstance: nonprod-argo
+        namespace: ${{ (steps['fetch-team'].output.entity.metadata.annotations['platform.idp/namespace-prefix'] | default('apps')) + '-app' }}
+        repoUrl: https://${{ (parameters.repoUrl | parseRepoUrl).host }}/scm/${{ (parameters.repoUrl | parseRepoUrl).project | lower }}/${{ (parameters.repoUrl | parseRepoUrl).repo }}-deploy.git
+        path: .
+        projectName: default
+        labelValue: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+
+    # ── 6. Parse & Update cipipelines.groovy + Open Bitbucket Pull Request ──
+    - id: clean-workspace-for-ci-pr
+      name: 14. Clean Scaffolded App & Deploy Directories Before CI Pipeline PR
+      if: ${{ parameters.registerInCiPipelines }}
+      action: fs:delete
+      input:
+        files:
+          - app-repo
+          - deploy-repo
+
+    - id: fetch-ci-groovy
+      name: 15. Fetch cipipelines.groovy from CI Pipelines Bitbucket Repo
+      if: ${{ parameters.registerInCiPipelines }}
+      action: fetch:plain:file
+      input:
+        url: https://${{ steps.settings.output.entity.spec.bitbucketHost }}/projects/${{ parameters.ciPipelinesProject or steps.settings.output.entity.spec.ciPipelinesProject or 'PLAT' }}/repos/${{ parameters.ciPipelinesRepo or steps.settings.output.entity.spec.ciPipelinesRepo or 'ci-pipelines' }}/browse/${{ parameters.ciPipelinesFilePath or steps.settings.output.entity.spec.ciPipelinesFilePath or 'cipipelines.groovy' }}?at=${{ parameters.ciPipelinesTargetBranch or steps.settings.output.entity.spec.ciPipelinesBranch or 'main' }}
+        targetPath: ./${{ parameters.ciPipelinesFilePath or steps.settings.output.entity.spec.ciPipelinesFilePath or 'cipipelines.groovy' }}
+
+    - id: read-ci-groovy
+      name: 16. Read cipipelines.groovy Raw Content for Idempotency Check
+      if: ${{ parameters.registerInCiPipelines }}
+      action: roadiehq:utils:fs:parse
+      input:
+        path: ./${{ parameters.ciPipelinesFilePath or steps.settings.output.entity.spec.ciPipelinesFilePath or 'cipipelines.groovy' }}
+
+    - id: append-ci-repo
+      name: 17. Append New Quarkus Repo to def ciRepos in cipipelines.groovy
+      if: ${{ parameters.registerInCiPipelines and not (('"' + (parameters.repoUrl | parseRepoUrl).repo + '"') in steps['read-ci-groovy'].output.content or ("'" + (parameters.repoUrl | parseRepoUrl).repo + "'") in steps['read-ci-groovy'].output.content) }}
+      action: roadiehq:utils:fs:replace
+      input:
+        files:
+          - file: ./${{ parameters.ciPipelinesFilePath or steps.settings.output.entity.spec.ciPipelinesFilePath or 'cipipelines.groovy' }}
+            matchRegex: true
+            find: '(\bdef\s+ciRepos\s*=\s*\[(?:\s*(?://[^\n]*\n)?\s*\[[^\]]*\]\s*,)*\s*(?://[^\n]*\n)?\s*\[[^\]]*\])\s*,?\s*\]'
+            replaceWith: |-
+              $1,
+                [ repo: "${{ (parameters.repoUrl | parseRepoUrl).repo }}" ]
+              ]
+
+    - id: publish-ci-groovy-pr
+      name: 18. Open Bitbucket Pull Request on CI Pipelines Repo (cipipelines.groovy)
+      if: ${{ parameters.registerInCiPipelines and not (('"' + (parameters.repoUrl | parseRepoUrl).repo + '"') in steps['read-ci-groovy'].output.content or ("'" + (parameters.repoUrl | parseRepoUrl).repo + "'") in steps['read-ci-groovy'].output.content) }}
+      action: publish:bitbucketServer:pull-request
+      input:
+        repoUrl: ${{ steps.settings.output.entity.spec.bitbucketHost }}?project=${{ parameters.ciPipelinesProject or steps.settings.output.entity.spec.ciPipelinesProject or 'PLAT' }}&repo=${{ parameters.ciPipelinesRepo or steps.settings.output.entity.spec.ciPipelinesRepo or 'ci-pipelines' }}
+        sourceBranch: feat/ci-register-${{ (parameters.repoUrl | parseRepoUrl).repo }}
+        targetBranch: ${{ parameters.ciPipelinesTargetBranch or steps.settings.output.entity.spec.ciPipelinesBranch or 'main' }}
+        title: "chore(ci): register ${{ (parameters.repoUrl | parseRepoUrl).repo }} in cipipelines.groovy"
+        description: |
+          ## Jenkins CI Pipeline Registration (`cipipelines.groovy`)
+          - **Repository Added to `ciRepos`:** `${{ (parameters.repoUrl | parseRepoUrl).repo }}`
+          - **Bitbucket Project:** `${{ (parameters.repoUrl | parseRepoUrl).project }}`
+          - **Owning Team:** `${{ parameters.ownerGroup }}` (`${{ steps['fetch-team'].output.entity.metadata.annotations['platform.idp/app-id'] | default('APP-1042') }}`)
+
+    # ── 7. Optional ServiceNow CMDB Registration ──
+    - id: register-servicenow
+      name: 19. Register Component in ServiceNow CMDB (Optional)
+      if: ${{ parameters.registerInServiceNow }}
+      action: servicenow:cmdb:publish
+      input:
+        fallbackEntityId: component:default/${{ (parameters.repoUrl | parseRepoUrl).repo }}
+        payload:
+          name: ${{ (parameters.repoUrl | parseRepoUrl).repo }}
+          description: ${{ parameters.appDescription }}
+          owner: ${{ parameters.ownerGroup }}
+          app_id: ${{ steps['fetch-team'].output.entity.metadata.annotations['platform.idp/app-id'] | default('APP-1042') }}
+          support_group: ${{ steps['fetch-team'].output.entity.metadata.annotations['servicenow.com/support-group'] | default('') }}
+          change_request: ${{ parameters.changeRequestNumber }}
+          u_backstage_entity_id: component:default/${{ (parameters.repoUrl | parseRepoUrl).repo }}
+
+  output:
+    text:
+      - title: Quarkus 3 Golden Path Summary
+        content: |
+          ### 1. Application & Standalone Deployment Repos (Bitbucket Data Center)
+          - **Source Code Repo:** ${{ steps['publish-app-repo'].output.remoteUrl }}
+          - **Standalone Deploy Chart Repo (`<app>-deploy`):** ${{ steps['publish-deploy-repo'].output.remoteUrl }}
+          - **Catalog Entity:** `${{ steps['register'].output.entityRef }}`
+          - **Owning Team & APPID:** `${{ parameters.ownerGroup }}` (`${{ steps['fetch-team'].output.entity.metadata.annotations['platform.idp/app-id'] | default('APP-1042') }}`)
+
+          ### 2. Dev Spaces User Namespace (`devspaces-workspace-ns/values.yaml`)
+          - **Status:** ${{ 'Skipped by user' if not parameters.provisionDevSpaces else ('Reused existing namespace `' + steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace + '`' if steps['parse-devspaces-values'].output.content.users[parameters.userSlug] else ('Opened Bitbucket PR: ' + steps['publish-devspaces-values-pr'].output.pullRequestUrl)) }}
+
+          ### 3. Jenkins CI Pipelines Registration (`cipipelines.groovy`)
+          - **Status:** ${{ 'Skipped by user' if not parameters.registerInCiPipelines else ('Already registered in ciRepos — no PR required' if (('"' + (parameters.repoUrl | parseRepoUrl).repo + '"') in steps['read-ci-groovy'].output.content or ("'" + (parameters.repoUrl | parseRepoUrl).repo + "'") in steps['read-ci-groovy'].output.content) else ('Opened Bitbucket PR: ' + steps['publish-ci-groovy-pr'].output.pullRequestUrl)) }}
+    links:
+      - title: Open Component in RHDH Catalog
+        icon: catalog
+        entityRef: ${{ steps['register'].output.entityRef }}
+      - title: Launch in OpenShift Dev Spaces (Pinned to User Namespace)
+        icon: dashboard
+        url: ${{ steps.settings.output.entity.spec.devSpacesUrl }}#https://${{ (parameters.repoUrl | parseRepoUrl).host }}/scm/${{ (parameters.repoUrl | parseRepoUrl).project | lower }}/${{ (parameters.repoUrl | parseRepoUrl).repo }}.git?new&devfilePath=devfile.yaml&namespace=${{ steps['parse-devspaces-values'].output.content.users[parameters.userSlug].namespace if (parameters.provisionDevSpaces and steps['parse-devspaces-values'].output.content.users[parameters.userSlug]) else (parameters.userSlug + '-devspaces-' + parameters.namespaceSuffix) }}
+      - title: Open Quarkus Source Repo in Bitbucket
+        icon: scmp
+        url: ${{ steps['publish-app-repo'].output.remoteUrl }}
+      - title: Open Standalone <app>-deploy Repo in Bitbucket
+        icon: scmp
+        url: ${{ steps['publish-deploy-repo'].output.remoteUrl }}
+      - title: Review cipipelines.groovy Bitbucket PR
+        icon: scmp
+        if: ${{ parameters.registerInCiPipelines and not (('"' + (parameters.repoUrl | parseRepoUrl).repo + '"') in steps['read-ci-groovy'].output.content or ("'" + (parameters.repoUrl | parseRepoUrl).repo + "'") in steps['read-ci-groovy'].output.content) }}
+        url: ${{ steps['publish-ci-groovy-pr'].output.pullRequestUrl or '' }}

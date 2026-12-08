@@ -24,3 +24,4 @@ spec:
     - ./templates/template-team-defaults-option-a.yaml
     - ./templates/modular-03-app-deploy-chart.yaml
     - ./templates/modular-04-servicenow-and-promote.yaml
+    - ./templates/modular-05-ci-pipeline-groovy-pr.yaml
