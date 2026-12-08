@@ -1,0 +1,226 @@
+# ==============================================================================
+# Modular Golden Path — Piece 6: Register Application in Argo CD App-of-Apps Repo
+# Standalone single-purpose template: creates a Bitbucket Data Center Pull Request
+# against `app-argocd-apps` (using the logged-in user's OAuth 2.0 token) that:
+#   1. Approves the namespace (`namespaces:`) and external Helm chart repository
+#      (`sourceRepos:`) in `projects/<argoProject>.yaml` (idempotent; preserves
+#      existing comments, formatting, and environment cluster mappings).
+#   2. Creates `deployments/<argoProject>/<appName>/<environment>.yaml` pointing
+#      to the application's standalone Helm chart repository.
+# ==============================================================================
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: modular-06-argocd-app-of-apps-pr
+  title: "6. Register Application in Argo CD App-of-Apps (Bitbucket PR Only)"
+  description: >
+    Standalone Argo CD App-of-Apps onboarding template. Updates
+    projects/<argoProject>.yaml (namespaces & sourceRepos) and creates
+    deployments/<argoProject>/<appName>/<environment>.yaml for an external Helm
+    chart repository, then raises a Bitbucket Data Center Pull Request.
+  tags:
+    - modular
+    - step-6
+    - argocd
+    - app-of-apps
+    - gitops
+    - helm
+    - bitbucket
+    - oauth2
+spec:
+  owner: group:default/platform-team
+  type: service
+
+  parameters:
+    - title: 1. Application, Namespace & External Helm Chart Repository
+      required:
+        - argoProject
+        - appName
+        - namespace
+        - environment
+        - chartBitbucketProject
+        - chartRepoName
+        - chartPath
+        - chartTargetRevision
+        - helmValueFile
+      properties:
+        argoProject:
+          title: Argo CD Project Name (projects/<argoProject>.yaml)
+          description: Project file slug under projects/ and parent folder under deployments/ (e.g. idp).
+          type: string
+          default: idp
+          pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+        appName:
+          title: Application Name
+          description: Application folder name under deployments/<argoProject>/<appName>/ (e.g. orders).
+          type: string
+          ui:autofocus: true
+          pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+        namespace:
+          title: Base Namespace Prefix
+          description: Base namespace added to projects/<argoProject>.yaml and deployment config (e.g. idp-orders -> generates idp-orders-<env>).
+          type: string
+          pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+        environment:
+          title: Target Environment File Name
+          description: Environment deployment file to create under deployments/<argoProject>/<appName>/<environment>.yaml (e.g. uat, dev, sit, prod).
+          type: string
+          default: uat
+          pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+        chartBitbucketProject:
+          title: Helm Chart Bitbucket Project Key
+          description: Bitbucket Project Key hosting the external Helm chart repo (used in /scm/<project>/<chartRepoName>.git).
+          type: string
+          default: idp
+          pattern: '^[A-Za-z0-9_-]+$'
+        chartRepoName:
+          title: External Helm Chart Repository Name
+          description: Bitbucket repository slug containing Chart.yaml (e.g. orders-deploy).
+          type: string
+          pattern: '^[a-zA-Z0-9._-]+$'
+        chartPath:
+          title: Helm Chart Directory Path
+          description: Directory inside the external chart repository containing Chart.yaml.
+          type: string
+          default: "."
+        chartTargetRevision:
+          title: Helm Chart Target Revision (Branch / Tag)
+          type: string
+          default: main
+        helmValueFile:
+          title: Helm Values File Name
+          description: Explicit values file under helm.valueFiles in the chart repository.
+          type: string
+          default: values.yaml
+        autoSyncEnabled:
+          title: Enable Argo CD Auto-Sync (autoSync.enabled)?
+          description: Leave unchecked (false) for manual sync in Argo CD.
+          type: boolean
+          default: false
+        autoSyncPrune:
+          title: Enable Argo CD Prune (autoSync.prune)?
+          type: boolean
+          default: false
+        autoSyncSelfHeal:
+          title: Enable Argo CD Self-Heal (autoSync.selfHeal)?
+          type: boolean
+          default: false
+
+    - title: 2. Argo CD App-of-Apps Bitbucket Repository & OAuth 2.0 Login
+      required:
+        - appOfAppsRepoUrl
+        - targetBranch
+      properties:
+        appOfAppsRepoUrl:
+          title: Argo CD App-of-Apps Repository (e.g. app-argocd-apps)
+          description: Select the Bitbucket host, Project Key, and App-of-Apps repository slug (triggers Bitbucket OAuth 2.0 login).
+          type: string
+          ui:field: RepoUrlPicker
+          ui:options:
+            allowedHosts:
+              - bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+            allowedProjects:
+              - PLAT
+              - PAY
+              - RET
+            requestUserCredentials:
+              secretsKey: USER_OAUTH_TOKEN
+              additionalScopes:
+                bitbucket:
+                  - REPO_WRITE
+        targetBranch:
+          title: App-of-Apps Target Branch
+          type: string
+          default: main
+
+  steps:
+    - id: fetch-project-file
+      name: 1. Fetch projects/<argoProject>.yaml from App-of-Apps Repo
+      action: fetch:plain:file
+      input:
+        url: https://${{ (parameters.appOfAppsRepoUrl | parseRepoUrl).host }}/projects/${{ (parameters.appOfAppsRepoUrl | parseRepoUrl).project }}/repos/${{ (parameters.appOfAppsRepoUrl | parseRepoUrl).repo }}/browse/projects/${{ parameters.argoProject }}.yaml?at=${{ parameters.targetBranch }}
+        targetPath: ./projects/${{ parameters.argoProject }}.yaml
+        token: ${{ secrets.USER_OAUTH_TOKEN }}
+
+    - id: parse-project-file
+      name: 2. Parse projects/<argoProject>.yaml for Idempotency Check
+      action: roadiehq:utils:fs:parse
+      input:
+        path: ./projects/${{ parameters.argoProject }}.yaml
+        parser: yaml
+
+    - id: append-namespace
+      name: 3. Approve Namespace in projects/<argoProject>.yaml (Skipped if Already Present)
+      if: ${{ not (parameters.namespace in (steps['parse-project-file'].output.content.namespaces or [])) }}
+      action: roadiehq:utils:fs:replace
+      input:
+        files:
+          - file: ./projects/${{ parameters.argoProject }}.yaml
+            matchRegex: true
+            find: '((?:^|\r?\n)namespaces:[ \t]*(?:#[^\n]*)?(?:\r?\n(?:[ \t]*#[^\n]*|[ \t]*-[ \t]+[^\r\n]+))*\r?\n)([ \t]*)(-[ \t]+[^\r\n]+)'
+            replaceWith: |-
+              $1$2$3
+              $2- ${{ parameters.namespace }}
+
+    - id: append-source-repo
+      name: 4. Approve Helm Chart Repo in projects/<argoProject>.yaml (Skipped if Already Present)
+      if: ${{ not (('https://' + (parameters.appOfAppsRepoUrl | parseRepoUrl).host + '/scm/' + (parameters.chartBitbucketProject | lower) + '/' + parameters.chartRepoName + '.git') in (steps['parse-project-file'].output.content.sourceRepos or [])) }}
+      action: roadiehq:utils:fs:replace
+      input:
+        files:
+          - file: ./projects/${{ parameters.argoProject }}.yaml
+            matchRegex: true
+            find: '((?:^|\r?\n)sourceRepos:[ \t]*(?:#[^\n]*)?(?:\r?\n(?:[ \t]*#[^\n]*|[ \t]*-[ \t]+[^\r\n]+))*\r?\n)([ \t]*)(-[ \t]+[^\r\n]+)'
+            replaceWith: |-
+              $1$2$3
+              $2- https://${{ (parameters.appOfAppsRepoUrl | parseRepoUrl).host }}/scm/${{ parameters.chartBitbucketProject | lower }}/${{ parameters.chartRepoName }}.git
+
+    - id: write-deployment-file
+      name: 5. Create deployments/<argoProject>/<appName>/<environment>.yaml
+      action: roadiehq:utils:fs:write
+      input:
+        path: ./deployments/${{ parameters.argoProject }}/${{ parameters.appName }}/${{ parameters.environment }}.yaml
+        content: |
+          enabled: true
+          namespace: ${{ parameters.namespace }}
+          chart:
+            repoURL: https://${{ (parameters.appOfAppsRepoUrl | parseRepoUrl).host }}/scm/${{ parameters.chartBitbucketProject | lower }}/${{ parameters.chartRepoName }}.git
+            path: ${{ parameters.chartPath }}
+            targetRevision: ${{ parameters.chartTargetRevision }}
+          helm:
+            valueFiles:
+              - ${{ parameters.helmValueFile }}
+          autoSync:
+            enabled: ${{ parameters.autoSyncEnabled }}
+            prune: ${{ parameters.autoSyncPrune }}
+            selfHeal: ${{ parameters.autoSyncSelfHeal }}
+
+    - id: open-pr
+      name: 6. Open Bitbucket Pull Request Against App-of-Apps Repository
+      action: publish:bitbucketServer:pull-request
+      input:
+        repoUrl: ${{ parameters.appOfAppsRepoUrl }}
+        sourceBranch: feat/argocd-${{ parameters.argoProject }}-${{ parameters.appName }}-${{ parameters.environment }}
+        targetBranch: ${{ parameters.targetBranch }}
+        title: "feat(argocd): register ${{ parameters.appName }} (${{ parameters.environment }}) in ${{ parameters.argoProject }}"
+        description: |
+          ## Register Application in Argo CD App-of-Apps (`${{ (parameters.appOfAppsRepoUrl | parseRepoUrl).repo }}`)
+          - **Project File Updated:** `projects/${{ parameters.argoProject }}.yaml`
+            - **Namespace Approved:** `${{ parameters.namespace }}` (generates `${{ parameters.namespace }}-${{ parameters.environment }}`)
+            - **Chart Repo Approved:** `https://${{ (parameters.appOfAppsRepoUrl | parseRepoUrl).host }}/scm/${{ parameters.chartBitbucketProject | lower }}/${{ parameters.chartRepoName }}.git`
+          - **Deployment File Created:** `deployments/${{ parameters.argoProject }}/${{ parameters.appName }}/${{ parameters.environment }}.yaml`
+        token: ${{ secrets.USER_OAUTH_TOKEN }}
+
+  output:
+    text:
+      - title: Argo CD App-of-Apps Registration Summary
+        content: |
+          - **Argo CD Project File:** `projects/${{ parameters.argoProject }}.yaml`
+          - **Deployment Config Created:** `deployments/${{ parameters.argoProject }}/${{ parameters.appName }}/${{ parameters.environment }}.yaml`
+          - **Generated Argo CD Application & Namespace:** `${{ parameters.namespace }}-${{ parameters.environment }}`
+          - **External Helm Chart Repo:** `https://${{ (parameters.appOfAppsRepoUrl | parseRepoUrl).host }}/scm/${{ parameters.chartBitbucketProject | lower }}/${{ parameters.chartRepoName }}.git`
+          - **Pull Request:** ${{ steps['open-pr'].output.pullRequestUrl }}
+    links:
+      - title: Review App-of-Apps Pull Request in Bitbucket
+        icon: scmp
+        url: ${{ steps['open-pr'].output.pullRequestUrl }}
