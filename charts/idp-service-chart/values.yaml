@@ -66,8 +66,16 @@ mesh:
     requestTimeout: 30s
     healthTimeout: 5s
   ingressPrincipals: []
+  # Waypoint Proxy (Istio Ambient L7 for east-west pod-to-pod traffic):
+  # - Default `enabled: false`: 0 Waypoint pods (shared-gw handles north-south L7; ztunnel handles mTLS + L4 AuthZ).
+  # - To opt into a shared namespace Waypoint without deploying a new pod per service:
+  #   set `enabled: true`, `create: false`, `name: waypoint`.
+  # - Only set `create: true` on at most ONE release per namespace (if the namespace
+  #   bootstrap chart does not already create `Gateway/waypoint`).
   waypoint:
-    enabled: true
+    enabled: false
+    create: false
+    name: waypoint
 
 resources:
   requests:

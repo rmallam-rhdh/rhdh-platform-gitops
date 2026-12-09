@@ -326,6 +326,7 @@ Because Helm merges `idp-service-chart/values.yaml` defaults before validating `
 | **`mesh.httpRoute.host`** | **Yes** | `<ns>.<clusterBaseDomain>` | Team/environment ingress FQDN attached to the shared Gateway. |
 | **`mesh.httpRoute.pathPrefix`** | **Yes (for shared host)** | `"/"` (`^/.*`) | URL path prefix for this service (e.g. `"/orders"` with `rewritePrefix: "/"`). |
 | **`tls.certificate.enabled`** | **Yes (`true` on 1st app, `false` on siblings)** | `true` | Creates team Venafi `Certificate` + `ReferenceGrant` (`false` when sharing an existing namespace cert). |
+| **`mesh.waypoint.enabled` / `create` / `name`** | Optional (East-West L7 only) | `false` / `false` / `"waypoint"` | Prevents per-service Waypoint pod sprawl: `enabled: false` deploys 0 Waypoints; `enabled: true, create: false, name: "waypoint"` reuses 1 shared namespace Waypoint (`create: true` on at most 1 release per namespace). |
 | **`resources.requests` & `limits`** | Optional (Tuned per app) | `100m/256Mi` .. `500m/512Mi` | Required for `HorizontalPodAutoscaler` CPU/memory utilization targets. |
 | **`autoscaling.enabled`** | Optional (`true` in NPRD/PRD) | `false` (`2..5`, CPU `75%`, Mem `80%`) | Enables `autoscaling/v2` HPA and omits `Deployment.spec.replicas`. |
 | **`pdb.enabled`** | Optional (`true` in NPRD/PRD) | `false` (`minAvailable: 1`) | Enables `policy/v1` `PodDisruptionBudget`. |

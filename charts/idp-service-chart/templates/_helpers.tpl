@@ -34,7 +34,7 @@ backstage.io/kubernetes-id: {{ include "app.name" . }}
 {{- end }}
 
 {{- define "app.waypointName" -}}
-{{- printf "%s-waypoint" (include "app.name" .) }}
+{{- default "waypoint" ((.Values.mesh).waypoint).name }}
 {{- end }}
 
 {{- define "app.gatewayRef" -}}

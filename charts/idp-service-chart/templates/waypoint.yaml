@@ -1,4 +1,6 @@
-{{- if and .Values.mesh.enabled .Values.mesh.waypoint.enabled }}
+{{- if and .Values.mesh.enabled ((.Values.mesh).waypoint).enabled ((.Values.mesh).waypoint).create }}
+# Shared namespace Waypoint proxy (deploy AT MOST ONCE per namespace; sibling
+# services needing east-west L7 policy set `waypoint.enabled: true, create: false`).
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:

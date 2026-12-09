@@ -310,11 +310,24 @@
         },
         "waypoint": {
           "type": "object",
+          "description": "Shared namespace Waypoint config. Keep enabled=false for standard north-south services; set enabled=true, create=false, name=waypoint to reuse a single shared namespace Waypoint.",
           "additionalProperties": false,
           "properties": {
             "enabled": {
               "type": "boolean",
-              "default": true
+              "description": "Attach Service (istio.io/use-waypoint) and AuthorizationPolicy to the Waypoint.",
+              "default": false
+            },
+            "create": {
+              "type": "boolean",
+              "description": "Deploy the Gateway/istio-waypoint CR (enable on AT MOST ONE release per namespace if not managed by the namespace chart).",
+              "default": false
+            },
+            "name": {
+              "type": "string",
+              "description": "Shared namespace Waypoint name (defaults to `waypoint`).",
+              "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+              "default": "waypoint"
             }
           }
         }

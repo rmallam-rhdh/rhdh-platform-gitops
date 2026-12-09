@@ -101,8 +101,14 @@ idp-service-chart:
       rewritePrefix: "/"
       requestTimeout: 30s
       healthTimeout: 5s
+    # Shared Namespace Waypoint (East-West L7 only):
+    # Keep `enabled: false` for standard services (0 Waypoint pods; shared-gw handles north-south L7).
+    # When east-west L7 policy is required, set `enabled: true, create: false, name: "waypoint"`
+    # so all services in the namespace share ONE Waypoint pod instead of deploying one per service.
     waypoint:
-      enabled: true
+      enabled: false
+      create: false
+      name: "waypoint"
 
   resources:
     requests:

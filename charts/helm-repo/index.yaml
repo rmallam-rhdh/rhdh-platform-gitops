@@ -3,7 +3,22 @@ entries:
   idp-service-chart:
   - apiVersion: v2
     appVersion: 1.0.0
-    created: "2026-12-09T22:43:43.530466+11:00"
+    created: "2026-12-09T22:54:24.661483+11:00"
+    description: 'IDP Platform Engineering centrally managed base Helm chart for enterprise
+      microservices (Quarkus, Spring Boot, Node.js). Deploys strictly app-namespace
+      resources (Deployment, Service, ServiceAccount, HTTPRoute attaching to an existing
+      shared Istio Gateway, team-owned Venafi Certificate + ReferenceGrant, HorizontalPodAutoscaler,
+      PodDisruptionBudget, Waypoint Proxy, HBONE NetworkPolicy, STRICT mTLS AuthorizationPolicy,
+      and extraObjects escape hatch) — contains zero shared-gateway resources. '
+    digest: 8d76fdb0e452a872c469693f1dd6ffe53fe5fbf8ffe24b2bf59a31def4e7a8aa
+    name: idp-service-chart
+    type: application
+    urls:
+    - idp-service-chart-1.5.0.tgz
+    version: 1.5.0
+  - apiVersion: v2
+    appVersion: 1.0.0
+    created: "2026-12-09T22:54:24.661185+11:00"
     description: 'IDP Platform Engineering centrally managed base Helm chart for enterprise
       microservices (Quarkus, Spring Boot, Node.js). Deploys strictly app-namespace
       resources (Deployment, Service, ServiceAccount, HTTPRoute attaching to an existing
@@ -18,7 +33,7 @@ entries:
     version: 1.4.1
   - apiVersion: v2
     appVersion: 1.0.0
-    created: "2026-12-09T22:43:43.530216+11:00"
+    created: "2026-12-09T22:54:24.660421+11:00"
     description: 'IDP Platform Engineering centrally managed base Helm chart for enterprise
       microservices (Quarkus, Spring Boot, Node.js). Deploys strictly app-namespace
       resources (Deployment, Service, ServiceAccount, HTTPRoute attaching to an existing
@@ -33,7 +48,7 @@ entries:
     version: 1.4.0
   - apiVersion: v2
     appVersion: 1.0.0
-    created: "2026-12-09T22:43:43.529629+11:00"
+    created: "2026-12-09T22:54:24.659879+11:00"
     description: 'IDP Platform Engineering centrally managed base Helm chart for enterprise
       microservices (Quarkus, Spring Boot, Node.js). Deploys strictly app-namespace
       resources (Deployment, Service, ServiceAccount, HTTPRoute attaching to an existing
@@ -48,7 +63,7 @@ entries:
     version: 1.3.0
   - apiVersion: v2
     appVersion: 1.0.0
-    created: "2026-12-09T22:43:43.529174+11:00"
+    created: "2026-12-09T22:54:24.65942+11:00"
     description: 'IDP Platform Engineering centrally managed base Helm chart for enterprise
       microservices (Quarkus, Spring Boot, Node.js). Renders Deployment, Service,
       ServiceAccount, Ambient Service Mesh path-based HTTPRoute attaching to a shared
@@ -63,7 +78,7 @@ entries:
     version: 1.2.0
   - apiVersion: v2
     appVersion: 1.0.0
-    created: "2026-12-09T22:43:43.528669+11:00"
+    created: "2026-12-09T22:54:24.658881+11:00"
     description: 'IDP Platform Engineering centrally managed base Helm chart for enterprise
       microservices (Quarkus, Spring Boot, Node.js). Renders Deployment, Service,
       ServiceAccount, Ambient Service Mesh path-based HTTPRoute attaching to a shared
@@ -77,7 +92,7 @@ entries:
     version: 1.1.0
   - apiVersion: v2
     appVersion: 1.0.0
-    created: "2026-12-09T22:43:43.52825+11:00"
+    created: "2026-12-09T22:54:24.658234+11:00"
     description: 'IDP Platform Engineering shared base Helm chart for all enterprise
       microservices (Quarkus, Spring Boot, Node.js). Renders standardized Deployment,
       Service, ServiceAccount, OpenShift Route, Ambient Service Mesh (Gateway API
@@ -89,4 +104,4 @@ entries:
     urls:
     - idp-service-chart-1.0.0.tgz
     version: 1.0.0
-generated: "2026-12-09T22:43:43.527759+11:00"
+generated: "2026-12-09T22:54:24.657786+11:00"
