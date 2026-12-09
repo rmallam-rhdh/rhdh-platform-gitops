@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=./values.schema.json
 # Default values for idp-service-chart (centrally managed by IDP Platform Engineering).
 # Renders ONLY resources inside the application team's own namespace and attaches
 # to the existing platform-managed shared Istio Gateway via HTTPRoute parentRefs.

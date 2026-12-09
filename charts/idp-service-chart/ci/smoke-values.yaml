@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../values.schema.json
 # CI smoke-test values used by Jenkinsfile (`helm template smoke-test . -f ci/smoke-values.yaml`)
 name: orders-service
 appId: "APP-1042"

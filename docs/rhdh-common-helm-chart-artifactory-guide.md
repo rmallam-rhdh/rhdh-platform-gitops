@@ -303,3 +303,49 @@ Two complete reference consumer charts are included under `charts/idp-service-ch
 | :--- | :--- | :--- |
 | **[`charts/idp-service-chart/examples/app-with-file-dependency/`](../charts/idp-service-chart/examples/app-with-file-dependency/)** | `file://../..` | Local chart development, testing chart edits before publishing, or Git monorepos (`helm dependency update --skip-refresh`). |
 | **[`charts/idp-service-chart/examples/app-with-oci-dependency/`](../charts/idp-service-chart/examples/app-with-oci-dependency/)** | `oci://artifactory.example.com/helm-oci` | OCI registry publishing (`helm push <pkg>.tgz oci://...` — no `index.yaml` required; uses `enableOCI: "true"` and scheme-less `url: artifactory.example.com/helm-oci` in Argo CD's repository `Secret`). |
+
+---
+
+## 7. Values Schema (`values.schema.json`) & Minimum Required vs Optional Fields
+
+`charts/idp-service-chart/values.schema.json` is packaged inside `idp-service-chart`, so **`helm lint`**, **`helm template`**, **`helm upgrade --install`**, and **Argo CD** automatically validate every application's `values.yaml` (catching misspelled keys via `additionalProperties: false`, invalid port ranges, missing image tags, or malformed `pathPrefix` / timeout strings before deployment).
+
+### 7.1 What an Application Team Must Provide vs Platform Defaults
+
+Because Helm merges `idp-service-chart/values.yaml` defaults before validating `values.schema.json`, an `<app>-deploy/values.yaml` only **needs** to set the app-specific fields below:
+
+| Field (under `idp-service-chart:`) | Required From App Team? | Default in Common Chart | Purpose |
+| :--- | :--- | :--- | :--- |
+| **`name`** | **Recommended** | Helm `.Release.Name` | Workload, `Service`, `ServiceAccount`, and `HTTPRoute` name (`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`). |
+| **`appId`** | **Yes (Governance)** | `"APP-1000"` | Enterprise CMDB/Application ID stamped on `platform.idp/app-id` labels and `APP_ID` env var. |
+| **`image.repository`** | **Yes** | `ubi9/ubi-minimal` | Container image repository without tag (`minLength: 1`). |
+| **`image.tag`** | **Yes** | `"latest"` | Container image tag (`minLength: 1`). |
+| **`service.port`** | **Yes (if not `8080`)** | `8080` (`1..65535`) | Container + `Service` HTTP port. |
+| **`service.healthCheckPath`** | Optional | `"/health"` (`^/.*`) | HTTP readiness/liveness probe and `HTTPRoute` health path (e.g. `"/q/health"` for Quarkus). |
+| **`mesh.gateway.name` / `namespace`** | Optional (Platform default) | `shared-gw` / `gw-ingress` | Existing shared Istio Gateway referenced by `HTTPRoute` `parentRefs`. |
+| **`mesh.httpRoute.host`** | **Yes** | `<ns>.<clusterBaseDomain>` | Team/environment ingress FQDN attached to the shared Gateway. |
+| **`mesh.httpRoute.pathPrefix`** | **Yes (for shared host)** | `"/"` (`^/.*`) | URL path prefix for this service (e.g. `"/orders"` with `rewritePrefix: "/"`). |
+| **`tls.certificate.enabled`** | **Yes (`true` on 1st app, `false` on siblings)** | `true` | Creates team Venafi `Certificate` + `ReferenceGrant` (`false` when sharing an existing namespace cert). |
+| **`resources.requests` & `limits`** | Optional (Tuned per app) | `100m/256Mi` .. `500m/512Mi` | Required for `HorizontalPodAutoscaler` CPU/memory utilization targets. |
+| **`autoscaling.enabled`** | Optional (`true` in NPRD/PRD) | `false` (`2..5`, CPU `75%`, Mem `80%`) | Enables `autoscaling/v2` HPA and omits `Deployment.spec.replicas`. |
+| **`pdb.enabled`** | Optional (`true` in NPRD/PRD) | `false` (`minAvailable: 1`) | Enables `policy/v1` `PodDisruptionBudget`. |
+| **`extraObjects`** | Optional | `[]` | Escape hatch list of extra K8s/OCP manifests (`apiVersion`, `kind`, `metadata` required per object). |
+
+### 7.2 Minimal Valid `<app>-deploy/values.yaml`
+
+```yaml
+idp-service-chart:
+  name: orders-api
+  appId: "APP-1042"
+  image:
+    repository: artifactory.example.com/docker-local/orders-api
+    tag: "1.0.0"
+  service:
+    port: 8080
+    healthCheckPath: /q/health
+  mesh:
+    httpRoute:
+      host: payments-app.apps.example.com
+      pathPrefix: /orders-api
+      rewritePrefix: "/"
+```

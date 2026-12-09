@@ -1,0 +1,456 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "idp-service-chart Values Schema",
+  "description": "JSON Schema validating values.yaml for idp-service-chart (standalone or nested under `idp-service-chart:` in <app>-deploy umbrella charts).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "image",
+    "service",
+    "mesh",
+    "resources"
+  ],
+  "properties": {
+    "global": {
+      "type": "object",
+      "description": "Helm global values injected automatically when consumed as an umbrella subchart dependency."
+    },
+    "name": {
+      "type": "string",
+      "title": "Application Name",
+      "description": "Override for workload/Service/HTTPRoute name. Defaults to Helm .Release.Name when empty.",
+      "pattern": "^(|[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)$",
+      "default": ""
+    },
+    "appId": {
+      "type": "string",
+      "title": "Enterprise Application / CMDB ID",
+      "description": "REQUIRED per app in enterprise environments: stamped onto platform.idp/app-id labels and APP_ID container env var.",
+      "minLength": 1,
+      "default": "APP-1000"
+    },
+    "ownerGroup": {
+      "type": "string",
+      "title": "RHDH Owning Team Group",
+      "description": "Backstage/RHDH Group entity reference owning this microservice (e.g. group:default/team-payments).",
+      "minLength": 1
+    },
+    "namespace": {
+      "type": "string",
+      "title": "Target Namespace Metadata",
+      "description": "Informational target namespace value (actual deployment namespace comes from Helm --namespace / Argo CD destination.namespace)."
+    },
+    "replicaCount": {
+      "type": "integer",
+      "title": "Static Replica Count",
+      "description": "Pod replica count used ONLY when autoscaling.enabled is false. Automatically omitted on Deployment when autoscaling.enabled is true.",
+      "minimum": 0,
+      "default": 1
+    },
+    "image": {
+      "type": "object",
+      "title": "Container Image (REQUIRED per app)",
+      "description": "Application container image repository, tag, and pull policy.",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "tag"
+      ],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "description": "REQUIRED: Container image registry/repository without tag (e.g. artifactory.example.com/docker-local/orders-service).",
+          "minLength": 1
+        },
+        "tag": {
+          "type": "string",
+          "description": "REQUIRED: Immutable container image tag (e.g. 1.0.0 or git SHA).",
+          "minLength": 1
+        },
+        "pullPolicy": {
+          "type": "string",
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ],
+          "default": "IfNotPresent"
+        }
+      }
+    },
+    "command": {
+      "type": "array",
+      "title": "Container Command Override (Optional)",
+      "description": "Optional entrypoint override array (used by Day-1 bootstrap placeholders; leave [] for real app images).",
+      "items": {
+        "type": "string"
+      },
+      "default": []
+    },
+    "service": {
+      "type": "object",
+      "title": "Service & Health Probe Port (REQUIRED per app)",
+      "additionalProperties": false,
+      "required": [
+        "port"
+      ],
+      "properties": {
+        "port": {
+          "type": "integer",
+          "description": "REQUIRED: Container HTTP listening port and Kubernetes Service port (e.g. 8080 for Quarkus, 3000 for Node.js).",
+          "minimum": 1,
+          "maximum": 65535,
+          "default": 8080
+        },
+        "healthCheckPath": {
+          "type": "string",
+          "description": "HTTP GET path used for readinessProbe, livenessProbe, and HTTPRoute health rule (e.g. /health or /q/health).",
+          "pattern": "^/.*",
+          "default": "/health"
+        }
+      }
+    },
+    "clusterBaseDomain": {
+      "type": "string",
+      "title": "OpenShift Cluster Apps Base Domain",
+      "description": "Fallback OpenShift apps domain used to derive <namespace>.<clusterBaseDomain> when mesh.httpRoute.host is omitted.",
+      "minLength": 1
+    },
+    "tls": {
+      "type": "object",
+      "title": "Team Venafi TLS Certificate & ReferenceGrant",
+      "description": "Enable on the first microservice in a team namespace owning the hostname certificate; set enabled=false on sibling path-routed apps sharing that certificate.",
+      "additionalProperties": false,
+      "properties": {
+        "certificate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "issuerRef"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "name": {
+              "type": "string"
+            },
+            "secretName": {
+              "type": "string"
+            },
+            "commonName": {
+              "type": "string"
+            },
+            "dnsNames": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "duration": {
+              "type": "string",
+              "pattern": "^[0-9]+(h|m|s)$"
+            },
+            "renewBefore": {
+              "type": "string",
+              "pattern": "^[0-9]+(h|m|s)$"
+            },
+            "issuerRef": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "Issuer",
+                    "ClusterIssuer"
+                  ],
+                  "default": "ClusterIssuer"
+                },
+                "group": {
+                  "type": "string",
+                  "default": "cert-manager.io"
+                }
+              }
+            },
+            "annotations": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "subject": {
+              "type": "object"
+            }
+          }
+        },
+        "referenceGrant": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "name": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "mesh": {
+      "type": "object",
+      "title": "Ambient Service Mesh & Shared Gateway Attachment (REQUIRED)",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "gateway"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "dataplane": {
+          "type": "string",
+          "enum": [
+            "ambient",
+            "sidecar"
+          ],
+          "default": "ambient"
+        },
+        "denyAll": {
+          "type": "boolean",
+          "description": "Creates default-deny AuthorizationPolicy + explicit ALLOW rules for the shared Gateway and Waypoint.",
+          "default": true
+        },
+        "host": {
+          "type": "string",
+          "description": "Optional fallback hostname when mesh.httpRoute.host is empty."
+        },
+        "gateway": {
+          "type": "object",
+          "description": "REQUIRED: Reference to the existing platform-managed shared Istio Gateway (never created by this chart).",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "namespace"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "default": "shared-gw"
+            },
+            "namespace": {
+              "type": "string",
+              "minLength": 1,
+              "default": "gw-ingress"
+            },
+            "sectionName": {
+              "type": "string"
+            }
+          }
+        },
+        "httpRoute": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "host": {
+              "type": "string",
+              "description": "Team/environment ingress FQDN attached to the shared Gateway (e.g. payments-app.apps.example.com)."
+            },
+            "pathPrefix": {
+              "type": "string",
+              "description": "URL path prefix routed to this microservice (must start with `/`, e.g. `/orders` or `/`).",
+              "pattern": "^/.*",
+              "default": "/"
+            },
+            "rewritePrefix": {
+              "type": "string",
+              "description": "Optional ReplacePrefixMatch target (e.g. `/` when container serves `/` rather than `/<app>`)."
+            },
+            "requestTimeout": {
+              "type": "string",
+              "pattern": "^[0-9]+(ms|s|m|h)$",
+              "default": "30s"
+            },
+            "healthTimeout": {
+              "type": "string",
+              "pattern": "^[0-9]+(ms|s|m|h)$",
+              "default": "5s"
+            }
+          }
+        },
+        "ingressPrincipals": {
+          "type": "array",
+          "description": "Additional SPIFFE principals permitted by AuthorizationPolicy (east-west callers).",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "waypoint": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "title": "Pod CPU & Memory Requests/Limits (REQUIRED for HPA)",
+      "additionalProperties": false,
+      "required": [
+        "requests",
+        "limits"
+      ],
+      "properties": {
+        "requests": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cpu",
+            "memory"
+          ],
+          "properties": {
+            "cpu": {
+              "type": "string",
+              "minLength": 1
+            },
+            "memory": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cpu",
+            "memory"
+          ],
+          "properties": {
+            "cpu": {
+              "type": "string",
+              "minLength": 1
+            },
+            "memory": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "autoscaling": {
+      "type": "object",
+      "title": "HorizontalPodAutoscaler (autoscaling/v2)",
+      "additionalProperties": false,
+      "required": [
+        "enabled"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "minReplicas": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 2
+        },
+        "maxReplicas": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 5
+        },
+        "targetCPUUtilizationPercentage": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "targetMemoryUtilizationPercentage": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "behavior": {
+          "type": "object"
+        }
+      }
+    },
+    "pdb": {
+      "type": "object",
+      "title": "PodDisruptionBudget (policy/v1)",
+      "additionalProperties": false,
+      "required": [
+        "enabled"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "minAvailable": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "maxUnavailable": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        }
+      }
+    },
+    "extraObjects": {
+      "type": "array",
+      "title": "Escape Hatch for Additional App Manifests",
+      "description": "List of extra Kubernetes/OpenShift resources (as YAML objects or raw YAML template strings) rendered via Helm tpl.",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "object",
+            "required": [
+              "apiVersion",
+              "kind",
+              "metadata"
+            ]
+          }
+        ]
+      },
+      "default": []
+    }
+  }
+}
