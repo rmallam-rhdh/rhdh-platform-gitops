@@ -114,7 +114,7 @@ idp-service-chart:
                     args: ["--reconcile"]
 ```
 
-> **Platform Governance Boundary (Zero Shared-Gateway Resources):** `idp-service-chart` (`v1.3.0`) renders **zero** shared-gateway or cross-namespace `gw-ingress` resources (no shared `Gateway`, no OpenShift `Route`, and no `gw-ingress` `NetworkPolicy`). Every resource rendered by `idp-service-chart` lives strictly inside the application's own namespace (`Deployment`, `Service`, `ServiceAccount`, `HTTPRoute` attaching via `parentRefs` to the existing shared Gateway, team `Certificate` + `ReferenceGrant`, app `Waypoint`, app HBONE `NetworkPolicy`, `AuthorizationPolicy`, `DestinationRule`, and `extraObjects`).
+> **Platform Governance Boundary (Zero Shared-Gateway Resources):** `idp-service-chart` (`v1.4.0`) renders **zero** shared-gateway or cross-namespace `gw-ingress` resources (no shared `Gateway`, no OpenShift `Route`, and no `gw-ingress` `NetworkPolicy`). Every resource rendered by `idp-service-chart` lives strictly inside the application's own namespace (`Deployment`, `Service`, `ServiceAccount`, `HorizontalPodAutoscaler`, `PodDisruptionBudget`, `HTTPRoute` attaching via `parentRefs` to the existing shared Gateway, team `Certificate` + `ReferenceGrant`, app `Waypoint`, app HBONE `NetworkPolicy`, `AuthorizationPolicy`, `DestinationRule`, and `extraObjects`). When `autoscaling.enabled: true`, `Deployment.spec.replicas` is omitted automatically so Argo CD never fights live HPA scaling.
 
 ---
 

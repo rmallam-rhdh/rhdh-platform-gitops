@@ -1,6 +1,12 @@
 # NPRD environment overrides (pass `-f values.yaml -f values-nprd.yaml`)
 idp-service-chart:
-  replicaCount: 2
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 4
+  pdb:
+    enabled: true
+    minAvailable: 1
   tls:
     certificate:
       commonName: ${{ values.targetNamespace }}-nprd.${{ values.clusterBaseDomain }}

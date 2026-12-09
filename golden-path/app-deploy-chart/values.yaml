@@ -113,6 +113,23 @@ idp-service-chart:
       memory: ${{ "512Mi" if values.runtimeType == "quarkus" else "256Mi" }}
 
   # ----------------------------------------------------------------------------
+  # Autoscaling (HPA) & PodDisruptionBudget (PDB)
+  # Disabled in base/EDEV (single replica); enabled in values-nprd.yaml & values-prd.yaml.
+  # When autoscaling.enabled=true, Deployment.spec.replicas is omitted automatically.
+  # ----------------------------------------------------------------------------
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 5
+    targetCPUUtilizationPercentage: 75
+    targetMemoryUtilizationPercentage: 80
+
+  pdb:
+    enabled: false
+    minAvailable: 1
+    maxUnavailable: ""
+
+  # ----------------------------------------------------------------------------
   # Escape Hatch for One-Off App Resources (`extraObjects`)
   # Add app-specific Kubernetes/OpenShift manifests (ConfigMap, CronJob,
   # PodDisruptionBudget, ExternalSecret, VaultStaticSecret, PVC, etc.) here

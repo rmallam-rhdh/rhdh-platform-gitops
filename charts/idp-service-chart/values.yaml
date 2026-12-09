@@ -76,6 +76,25 @@ resources:
     cpu: 500m
     memory: 512Mi
 
+# HorizontalPodAutoscaler (autoscaling/v2).
+# When enabled=true, Deployment.spec.replicas is automatically omitted so
+# Argo CD does not overwrite live HPA replica scaling.
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 75
+  targetMemoryUtilizationPercentage: 80
+  behavior: {}
+
+# PodDisruptionBudget (policy/v1).
+# Specify either `minAvailable` OR `maxUnavailable` (if maxUnavailable is
+# non-empty it takes precedence over minAvailable).
+pdb:
+  enabled: false
+  minAvailable: 1
+  maxUnavailable: ""
+
 # Escape hatch for app-specific Kubernetes/OpenShift manifests (ConfigMap,
 # CronJob, PodDisruptionBudget, ExternalSecret, VaultStaticSecret, PVC, etc.)
 # so teams never need IDP to modify idp-service-chart for one-off resources.

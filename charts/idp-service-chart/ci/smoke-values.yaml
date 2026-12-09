@@ -28,6 +28,17 @@ mesh:
     pathPrefix: /orders-service
     rewritePrefix: /
 
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 75
+  targetMemoryUtilizationPercentage: 80
+
+pdb:
+  enabled: true
+  minAvailable: 1
+
 extraObjects:
   - apiVersion: v1
     kind: ConfigMap
@@ -37,12 +48,3 @@ extraObjects:
         app.kubernetes.io/name: '{{ include "app.name" . }}'
     data:
       LOG_LEVEL: INFO
-  - apiVersion: policy/v1
-    kind: PodDisruptionBudget
-    metadata:
-      name: '{{ include "app.name" . }}-pdb'
-    spec:
-      minAvailable: 1
-      selector:
-        matchLabels:
-          app.kubernetes.io/name: '{{ include "app.name" . }}'

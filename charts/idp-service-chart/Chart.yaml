@@ -5,8 +5,9 @@ description: >
   microservices (Quarkus, Spring Boot, Node.js). Deploys strictly app-namespace
   resources (Deployment, Service, ServiceAccount, HTTPRoute attaching to an
   existing shared Istio Gateway, team-owned Venafi Certificate + ReferenceGrant,
-  Waypoint Proxy, HBONE NetworkPolicy, STRICT mTLS AuthorizationPolicy, and
-  extraObjects escape hatch) — contains zero shared-gateway resources.
+  HorizontalPodAutoscaler, PodDisruptionBudget, Waypoint Proxy, HBONE
+  NetworkPolicy, STRICT mTLS AuthorizationPolicy, and extraObjects escape hatch)
+  — contains zero shared-gateway resources.
 type: application
-version: 1.3.0
+version: 1.4.0
 appVersion: "1.0.0"

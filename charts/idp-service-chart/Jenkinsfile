@@ -42,9 +42,10 @@ pipeline {
 
           grep -q "kind: Deployment" /tmp/rendered-full.yaml
           grep -q "kind: HTTPRoute" /tmp/rendered-full.yaml
-          grep -Eq "name: '?orders-service-extra-config'?" /tmp/rendered-full.yaml
+          grep -q "kind: HorizontalPodAutoscaler" /tmp/rendered-full.yaml
           grep -q "kind: PodDisruptionBudget" /tmp/rendered-full.yaml
-          echo "Smoke render passed (base workload + mesh + extraObjects verified)."
+          grep -Eq "name: '?orders-service-extra-config'?" /tmp/rendered-full.yaml
+          echo "Smoke render passed (base workload + HPA + PDB + mesh + extraObjects verified)."
         '''
       }
     }
