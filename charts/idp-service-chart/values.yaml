@@ -1,6 +1,6 @@
 # Default values for idp-service-chart (centrally managed by IDP Platform Engineering).
-# Each microservice's separate `<app>-deploy` repository overrides only its
-# app-specific and environment-specific values.
+# Renders ONLY resources inside the application team's own namespace and attaches
+# to the existing platform-managed shared Istio Gateway via HTTPRoute parentRefs.
 name: ""
 appId: "APP-1000"
 ownerGroup: "group:default/developers"
@@ -18,10 +18,6 @@ command: []
 service:
   port: 8080
   healthCheckPath: /health
-
-# Direct non-mesh OpenShift Route (disabled when mesh.enabled=true)
-route:
-  enabled: false
 
 clusterBaseDomain: apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
 
@@ -43,7 +39,6 @@ tls:
       kind: ClusterIssuer
       group: cert-manager.io
     annotations: {}
-      # venafi.cert-manager.io/custom-fields: '[{"name":"Application ID","value":"APP-1000"}]'
     subject: {}
   referenceGrant:
     enabled: true
@@ -56,29 +51,19 @@ mesh:
   # Shared team/domain hostname terminated on the central shared Istio Gateway
   # (defaults to `<namespace>.<clusterBaseDomain>` when empty).
   host: ""
+  # Reference to the EXISTING platform-managed shared Istio Gateway (never created here).
   gateway:
-    # Attaches to the platform-managed shared Istio Gateway in `gw-ingress`
-    # (does NOT create a per-microservice Gateway unless `create: true`).
-    create: false
     name: shared-gw
     namespace: gw-ingress
-    className: istio
     sectionName: ""
   httpRoute:
     enabled: true
     host: ""
     # Path-based routing on the shared team hostname (e.g. `/orders`, `/checkout`, or `/`).
     pathPrefix: "/"
-    # Optional URLRewrite prefix replacement (set to `"/"` when the backend container
-    # serves `/` and `/health` rather than `/<app>` and `/<app>/health`).
     rewritePrefix: ""
     requestTimeout: 30s
     healthTimeout: 5s
-  # Optional OpenShift passthrough Route -> shared-gw-istio:443.
-  # Normally `false` here because `charts/shared-mesh-gateway` creates one passthrough
-  # Route per hostname centrally in `gw-ingress`.
-  ingressRoute:
-    create: false
   ingressPrincipals: []
   waypoint:
     enabled: true

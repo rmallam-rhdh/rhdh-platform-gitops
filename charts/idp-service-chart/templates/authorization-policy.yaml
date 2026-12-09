@@ -1,5 +1,5 @@
 {{- if and .Values.mesh.enabled .Values.mesh.denyAll }}
-{{- $gwPrincipal := ternary (printf "cluster.local/ns/%s/sa/%s-%s-istio" .Values.mesh.gateway.namespace (include "app.name" .) .Release.Namespace) (printf "cluster.local/ns/%s/sa/%s-istio" .Values.mesh.gateway.namespace .Values.mesh.gateway.name) (default false .Values.mesh.gateway.create) }}
+{{- $gwPrincipal := printf "cluster.local/ns/%s/sa/%s-istio" .Values.mesh.gateway.namespace .Values.mesh.gateway.name }}
 apiVersion: security.istio.io/v1beta1
 kind: AuthorizationPolicy
 metadata:
@@ -10,8 +10,8 @@ metadata:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec: {}
 ---
-# North-south ingress: permits HBONE STRICT mTLS traffic from the shared Istio
-# ingress gateway ServiceAccount (`cluster.local/ns/gw-ingress/sa/shared-gw-istio`).
+# North-south ingress: permits HBONE STRICT mTLS traffic from the existing shared Istio
+# ingress gateway ServiceAccount (`cluster.local/ns/<gateway-ns>/sa/<gateway-name>-istio`).
 apiVersion: security.istio.io/v1beta1
 kind: AuthorizationPolicy
 metadata:
@@ -39,7 +39,7 @@ spec:
               - {{ .Values.service.port | quote }}
 {{- if .Values.mesh.waypoint.enabled }}
 ---
-# Ambient L7: waypoint identity is what ztunnel sees on the workload.
+# Ambient L7: waypoint identity in this app namespace is what ztunnel sees on the workload.
 apiVersion: security.istio.io/v1beta1
 kind: AuthorizationPolicy
 metadata:

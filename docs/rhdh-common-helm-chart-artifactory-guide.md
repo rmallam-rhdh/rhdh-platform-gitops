@@ -114,7 +114,7 @@ idp-service-chart:
                     args: ["--reconcile"]
 ```
 
-> **Platform Governance Boundary:** Keep `idp-service-chart` strictly focused on the 80% standard stateless HTTP microservice (`Deployment`, `Service`, `ServiceAccount`, `HTTPRoute`, `Certificate`, `ReferenceGrant`, `Waypoint`, `AuthorizationPolicy`, and `extraObjects`). Everything else belongs in `extraObjects`.
+> **Platform Governance Boundary (Zero Shared-Gateway Resources):** `idp-service-chart` (`v1.3.0`) renders **zero** shared-gateway or cross-namespace `gw-ingress` resources (no shared `Gateway`, no OpenShift `Route`, and no `gw-ingress` `NetworkPolicy`). Every resource rendered by `idp-service-chart` lives strictly inside the application's own namespace (`Deployment`, `Service`, `ServiceAccount`, `HTTPRoute` attaching via `parentRefs` to the existing shared Gateway, team `Certificate` + `ReferenceGrant`, app `Waypoint`, app HBONE `NetworkPolicy`, `AuthorizationPolicy`, `DestinationRule`, and `extraObjects`).
 
 ---
 

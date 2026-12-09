@@ -1,6 +1,6 @@
 {{- if and .Values.mesh.enabled (eq .Values.mesh.dataplane "ambient") }}
 # Allows Istio Ambient HBONE traffic (port 15008) and ztunnel-rewritten kubelet
-# readiness/liveness probes (169.254.7.127/32) in namespaces with default-deny NetworkPolicies.
+# readiness/liveness probes (169.254.7.127/32) in app namespaces with default-deny NetworkPolicies.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -20,29 +20,4 @@ spec:
     - from:
         - ipBlock:
             cidr: 169.254.7.127/32
-{{- if .Values.mesh.gateway.create }}
----
-# Only created when `mesh.gateway.create: true` (dedicated per-app gateway).
-# In the standard shared-gateway model (`mesh.gateway.create: false`), the
-# Platform Team's `charts/shared-mesh-gateway` owns NetworkPolicies in `gw-ingress`.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: {{ include "app.name" . }}-{{ .Release.Namespace }}-allow-gateway-ingress
-  namespace: {{ .Values.mesh.gateway.namespace }}
-  labels:
-    {{- include "app.labels" . | nindent 4 }}
-spec:
-  podSelector:
-    matchLabels:
-      gateway.networking.k8s.io/gateway-name: {{ include "app.name" . }}-{{ .Release.Namespace }}
-  policyTypes:
-    - Ingress
-  ingress:
-    - ports:
-        - protocol: TCP
-          port: 443
-        - protocol: TCP
-          port: 15021
-{{- end }}
 {{- end }}

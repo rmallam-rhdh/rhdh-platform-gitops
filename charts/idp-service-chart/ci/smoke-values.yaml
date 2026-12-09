@@ -20,7 +20,6 @@ mesh:
   dataplane: ambient
   denyAll: true
   gateway:
-    create: false
     name: shared-gw
     namespace: gw-ingress
   httpRoute:

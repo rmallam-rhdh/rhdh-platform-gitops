@@ -92,10 +92,8 @@ idp-service-chart:
     dataplane: ambient
     denyAll: true
     gateway:
-      create: false
       name: ${{ values.sharedGatewayName | default("shared-gw") | dump }}
       namespace: ${{ values.sharedGatewayNamespace | default("gw-ingress") | dump }}
-      className: istio
     httpRoute:
       enabled: true
       host: ${{ values.teamIngressHost | default(values.targetNamespace + "." + values.clusterBaseDomain) | dump }}
@@ -103,9 +101,6 @@ idp-service-chart:
       rewritePrefix: "/"
       requestTimeout: 30s
       healthTimeout: 5s
-    ingressRoute:
-      # Central `charts/shared-mesh-gateway` owns the passthrough Route in `gw-ingress`
-      create: false
     waypoint:
       enabled: true
 

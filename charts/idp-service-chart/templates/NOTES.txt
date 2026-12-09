@@ -1,16 +1,13 @@
-{{ include "app.name" . }} deployed to {{ .Release.Namespace }}.
+{{ include "app.name" . }} deployed to app namespace {{ .Release.Namespace }}.
 Topology label: backstage.io/kubernetes-id={{ include "app.name" . }}
 {{- if .Values.mesh.enabled }}
 
-North-south: OpenShift Passthrough Route → Shared Istio Gateway → Path-Based HTTPRoute → App Pod (HBONE STRICT mTLS)
+North-south: Existing Shared Istio Gateway ({{ .Values.mesh.gateway.namespace }}/{{ .Values.mesh.gateway.name }}) → App-Namespace HTTPRoute → App Pod (HBONE STRICT mTLS)
   URL:            https://{{ include "app.meshHost" . }}{{ default "/" (((.Values.mesh).httpRoute).pathPrefix) }}
-  Shared Gateway: {{ .Values.mesh.gateway.namespace }}/{{ .Values.mesh.gateway.name }} (gatewayClassName: {{ .Values.mesh.gateway.className }}, TLS Terminate)
+  Shared Gateway: {{ .Values.mesh.gateway.namespace }}/{{ .Values.mesh.gateway.name }} (referenced only — managed centrally by Platform Team)
   {{- if (((.Values.tls).certificate).enabled) }}
   Team Cert:      {{ .Release.Namespace }}/{{ include "app.tlsSecretName" . }} (shared via ReferenceGrant {{ default "allow-shared-gw-tls" .Values.tls.referenceGrant.name }})
   {{- end }}
   HTTPRoute:      {{ .Release.Namespace }}/{{ include "app.name" . }} (pathPrefix: {{ default "/" (((.Values.mesh).httpRoute).pathPrefix) }})
                   → {{ include "app.name" . }}:{{ .Values.service.port }}
-{{- else }}
-
-Direct Route is enabled (mesh off). This path bypasses mTLS and AuthZ.
 {{- end }}

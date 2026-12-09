@@ -1,13 +1,11 @@
 {{- if and .Values.mesh.enabled (ne (((.Values.mesh).httpRoute).enabled | toString) "false") }}
-{{- $gwName := ternary (printf "%s-%s" (include "app.name" .) .Release.Namespace) .Values.mesh.gateway.name (default false .Values.mesh.gateway.create) }}
 {{- $pathPrefix := default "/" (((.Values.mesh).httpRoute).pathPrefix) }}
 {{- $rewritePrefix := default "" (((.Values.mesh).httpRoute).rewritePrefix) }}
 {{- $healthPath := default "/health" .Values.service.healthCheckPath }}
 {{- $reqTimeout := default "30s" (((.Values.mesh).httpRoute).requestTimeout) }}
 {{- $healthTimeout := default "5s" (((.Values.mesh).httpRoute).healthTimeout) }}
-# Path-based north-south routing attaching to the shared Istio Gateway.
-# OpenShift passthrough Route forwards SNI -> shared-gw:443 (TLS terminates at shared-gw),
-# and this HTTPRoute routes requests matching `pathPrefix` over HBONE STRICT mTLS to the pod.
+# App-namespace HTTPRoute attaching via parentRefs to the existing platform-managed
+# shared Istio Gateway in `mesh.gateway.namespace`. Never creates a Gateway resource.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -18,7 +16,7 @@ metadata:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   parentRefs:
-    - name: {{ $gwName }}
+    - name: {{ .Values.mesh.gateway.name }}
       namespace: {{ .Values.mesh.gateway.namespace }}
       group: gateway.networking.k8s.io
       kind: Gateway
