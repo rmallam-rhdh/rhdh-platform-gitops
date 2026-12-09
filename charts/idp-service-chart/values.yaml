@@ -90,3 +90,26 @@ resources:
   limits:
     cpu: 500m
     memory: 512Mi
+
+# Escape hatch for app-specific Kubernetes/OpenShift manifests (ConfigMap,
+# CronJob, PodDisruptionBudget, ExternalSecret, VaultStaticSecret, PVC, etc.)
+# so teams never need IDP to modify idp-service-chart for one-off resources.
+# Supports Helm templating via `tpl` (e.g. `{{ include "app.name" . }}`).
+extraObjects: []
+# Example:
+# extraObjects:
+#   - apiVersion: v1
+#     kind: ConfigMap
+#     metadata:
+#       name: '{{ include "app.name" . }}-config'
+#     data:
+#       FEATURE_FLAG_CHECKOUT: "true"
+#   - apiVersion: policy/v1
+#     kind: PodDisruptionBudget
+#     metadata:
+#       name: '{{ include "app.name" . }}-pdb'
+#     spec:
+#       minAvailable: 1
+#       selector:
+#         matchLabels:
+#           app.kubernetes.io/name: '{{ include "app.name" . }}'

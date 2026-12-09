@@ -1,0 +1,10 @@
+.git/
+.gitignore
+.DS_Store
+.dist/
+Jenkinsfile
+ci/
+*.tgz
+*.swp
+*.bak
+*.tmp

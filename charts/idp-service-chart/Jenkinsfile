@@ -1,0 +1,94 @@
+// =============================================================================
+// Minimal Low-Maintenance CI/CD Pipeline for `idp-service-chart`
+//
+// 1. On EVERY branch & Pull Request:
+//      - `helm lint .`
+//      - `helm template` smoke test (default values + `ci/smoke-values.yaml`
+//        including `extraObjects` escape-hatch templating)
+// 2. On `main` merge ONLY:
+//      - Reads `name` & `version` directly from `Chart.yaml`
+//      - Checks JFrog Artifactory (`HTTP HEAD`) to enforce version immutability
+//        (never overwrites an already-published chart version)
+//      - Packages `idp-service-chart-<version>.tgz` and uploads to Artifactory
+//        (Artifactory automatically recalculates `index.yaml` on upload)
+// =============================================================================
+pipeline {
+  agent any
+
+  environment {
+    // Override via Jenkins folder/global env vars if needed
+    ARTIFACTORY_HELM_REPO_URL = "${env.ARTIFACTORY_HELM_REPO_URL ?: 'https://artifactory.example.com/artifactory/helm-local'}"
+    ARTIFACTORY_CREDENTIALS_ID = "${env.ARTIFACTORY_CREDENTIALS_ID ?: 'artifactory-helm-publisher'}"
+  }
+
+  options {
+    timestamps()
+    disableConcurrentBuilds()
+    buildDiscarder(logRotator(numToKeepStr: '20'))
+  }
+
+  stages {
+    stage('1. Lint & Smoke-Render Chart') {
+      steps {
+        sh '''
+          set -eu
+          helm version --short
+          helm lint .
+          helm lint . -f ci/smoke-values.yaml
+
+          # Render default values + smoke values (verifies extraObjects tpl rendering)
+          helm template default-smoke . --namespace smoke-ns > /tmp/rendered-default.yaml
+          helm template full-smoke . --namespace payments-app -f ci/smoke-values.yaml > /tmp/rendered-full.yaml
+
+          grep -q "kind: Deployment" /tmp/rendered-full.yaml
+          grep -q "kind: HTTPRoute" /tmp/rendered-full.yaml
+          grep -Eq "name: '?orders-service-extra-config'?" /tmp/rendered-full.yaml
+          grep -q "kind: PodDisruptionBudget" /tmp/rendered-full.yaml
+          echo "Smoke render passed (base workload + mesh + extraObjects verified)."
+        '''
+      }
+    }
+
+    stage('2. Package & Publish to Artifactory') {
+      when {
+        branch 'main'
+      }
+      steps {
+        withCredentials([usernamePassword(
+          credentialsId: "${env.ARTIFACTORY_CREDENTIALS_ID}",
+          usernameVariable: 'ARTIFACTORY_USER',
+          passwordVariable: 'ARTIFACTORY_TOKEN'
+        )]) {
+          sh '''
+            set -eu
+            CHART_NAME=$(awk '/^name:[[:space:]]*/ { print $2; exit }' Chart.yaml | tr -d '"'\''')
+            CHART_VERSION=$(awk '/^version:[[:space:]]*/ { print $2; exit }' Chart.yaml | tr -d '"'\''')
+            PKG_FILE="${CHART_NAME}-${CHART_VERSION}.tgz"
+            TARGET_URL="${ARTIFACTORY_HELM_REPO_URL%/}/${PKG_FILE}"
+
+            echo "Checking if ${PKG_FILE} already exists in Artifactory..."
+            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -I \
+              -u "${ARTIFACTORY_USER}:${ARTIFACTORY_TOKEN}" \
+              "${TARGET_URL}")
+
+            if [ "${HTTP_CODE}" = "200" ]; then
+              echo "Chart ${PKG_FILE} is already published in Artifactory (immutable). Bump version in Chart.yaml to publish a new release."
+              exit 0
+            fi
+
+            rm -rf .dist && mkdir -p .dist
+            helm package . --destination .dist
+
+            echo "Uploading .dist/${PKG_FILE} to ${TARGET_URL}..."
+            curl --fail --show-error --silent \
+              -u "${ARTIFACTORY_USER}:${ARTIFACTORY_TOKEN}" \
+              -T ".dist/${PKG_FILE}" \
+              "${TARGET_URL}"
+
+            echo "Published ${PKG_FILE}. Artifactory automatically updates index.yaml."
+          '''
+        }
+      }
+    }
+  }
+}

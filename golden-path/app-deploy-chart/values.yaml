@@ -116,3 +116,28 @@ idp-service-chart:
     limits:
       cpu: ${{ "500m" if values.runtimeType == "quarkus" else "250m" }}
       memory: ${{ "512Mi" if values.runtimeType == "quarkus" else "256Mi" }}
+
+  # ----------------------------------------------------------------------------
+  # Escape Hatch for One-Off App Resources (`extraObjects`)
+  # Add app-specific Kubernetes/OpenShift manifests (ConfigMap, CronJob,
+  # PodDisruptionBudget, ExternalSecret, VaultStaticSecret, PVC, etc.) here
+  # without modifying or releasing a new version of `idp-service-chart`.
+  # ----------------------------------------------------------------------------
+  extraObjects: []
+  # Example:
+  # extraObjects:
+  #   - apiVersion: v1
+  #     kind: ConfigMap
+  #     metadata:
+  #       name: '{{ include "app.name" . }}-config'
+  #     data:
+  #       APP_MODE: production
+  #   - apiVersion: policy/v1
+  #     kind: PodDisruptionBudget
+  #     metadata:
+  #       name: '{{ include "app.name" . }}-pdb'
+  #     spec:
+  #       minAvailable: 1
+  #       selector:
+  #         matchLabels:
+  #           app.kubernetes.io/name: '{{ include "app.name" . }}'

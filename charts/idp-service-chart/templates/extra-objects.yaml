@@ -1,0 +1,17 @@
+{{- /*
+Escape-hatch template allowing individual `<app>-deploy` repositories to add
+one-off Kubernetes / OpenShift resources (ConfigMap, CronJob, ExternalSecret,
+VaultStaticSecret, PodDisruptionBudget, NetworkPolicy, etc.) in their own
+`values.yaml` without modifying or releasing a new version of `idp-service-chart`.
+
+Supports both structured YAML maps AND raw templated YAML strings, with full
+Helm `tpl` interpolation (e.g. `{{ include "app.name" . }}`, `{{ .Release.Namespace }}`).
+*/ -}}
+{{- range .Values.extraObjects }}
+---
+{{- if kindIs "string" . }}
+{{ tpl . $ }}
+{{- else }}
+{{ tpl (toYaml .) $ }}
+{{- end }}
+{{- end }}

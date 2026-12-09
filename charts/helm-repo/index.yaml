@@ -3,7 +3,22 @@ entries:
   idp-service-chart:
   - apiVersion: v2
     appVersion: 1.0.0
-    created: "2026-12-01T16:03:41.094035+11:00"
+    created: "2026-12-09T18:00:19.580738+11:00"
+    description: 'IDP Platform Engineering centrally managed base Helm chart for enterprise
+      microservices (Quarkus, Spring Boot, Node.js). Renders Deployment, Service,
+      ServiceAccount, Ambient Service Mesh path-based HTTPRoute attaching to a shared
+      Istio Gateway, team-owned Venafi Certificate + ReferenceGrant, optional OpenShift
+      passthrough Route, Waypoint Proxy, STRICT mTLS AuthorizationPolicy, and an extraObjects
+      escape hatch for app-specific CRs. '
+    digest: f457e1bd98ebbeefe9c8f328633a80f4dd966fca306c183f1aaabda50fa76415
+    name: idp-service-chart
+    type: application
+    urls:
+    - idp-service-chart-1.2.0.tgz
+    version: 1.2.0
+  - apiVersion: v2
+    appVersion: 1.0.0
+    created: "2026-12-09T18:00:19.580502+11:00"
     description: 'IDP Platform Engineering centrally managed base Helm chart for enterprise
       microservices (Quarkus, Spring Boot, Node.js). Renders Deployment, Service,
       ServiceAccount, Ambient Service Mesh path-based HTTPRoute attaching to a shared
@@ -13,11 +28,11 @@ entries:
     name: idp-service-chart
     type: application
     urls:
-    - https://raw.githubusercontent.com/rmallam-rhdh/rhdh-platform-gitops/main/charts/helm-repo/idp-service-chart-1.1.0.tgz
+    - idp-service-chart-1.1.0.tgz
     version: 1.1.0
   - apiVersion: v2
     appVersion: 1.0.0
-    created: "2026-12-01T16:03:41.093719+11:00"
+    created: "2026-12-09T18:00:19.580122+11:00"
     description: 'IDP Platform Engineering shared base Helm chart for all enterprise
       microservices (Quarkus, Spring Boot, Node.js). Renders standardized Deployment,
       Service, ServiceAccount, OpenShift Route, Ambient Service Mesh (Gateway API
@@ -27,6 +42,6 @@ entries:
     name: idp-service-chart
     type: application
     urls:
-    - https://raw.githubusercontent.com/rmallam-rhdh/rhdh-platform-gitops/main/charts/helm-repo/idp-service-chart-1.0.0.tgz
+    - idp-service-chart-1.0.0.tgz
     version: 1.0.0
-generated: "2026-12-01T16:03:41.092645+11:00"
+generated: "2026-12-09T18:00:19.579513+11:00"

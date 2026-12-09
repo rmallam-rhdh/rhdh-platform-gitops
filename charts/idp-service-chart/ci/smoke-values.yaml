@@ -1,0 +1,49 @@
+# CI smoke-test values used by Jenkinsfile (`helm template smoke-test . -f ci/smoke-values.yaml`)
+name: orders-service
+appId: "APP-1042"
+ownerGroup: "group:default/team-payments"
+namespace: payments-app
+replicaCount: 2
+
+image:
+  repository: artifactory.example.com/docker-local/orders-service
+  tag: "1.0.0"
+
+service:
+  port: 8080
+  healthCheckPath: /q/health
+
+clusterBaseDomain: apps.example.com
+
+mesh:
+  enabled: true
+  dataplane: ambient
+  denyAll: true
+  gateway:
+    create: false
+    name: shared-gw
+    namespace: gw-ingress
+  httpRoute:
+    enabled: true
+    host: payments-app.apps.example.com
+    pathPrefix: /orders-service
+    rewritePrefix: /
+
+extraObjects:
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: '{{ include "app.name" . }}-extra-config'
+      labels:
+        app.kubernetes.io/name: '{{ include "app.name" . }}'
+    data:
+      LOG_LEVEL: INFO
+  - apiVersion: policy/v1
+    kind: PodDisruptionBudget
+    metadata:
+      name: '{{ include "app.name" . }}-pdb'
+    spec:
+      minAvailable: 1
+      selector:
+        matchLabels:
+          app.kubernetes.io/name: '{{ include "app.name" . }}'
