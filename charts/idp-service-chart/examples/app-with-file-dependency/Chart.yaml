@@ -1,0 +1,10 @@
+apiVersion: v2
+name: billing-api-deploy
+description: Example application deployment chart consuming idp-service-chart via local file:// path
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+dependencies:
+  - name: idp-service-chart
+    version: "1.4.0"
+    repository: "file://../.."

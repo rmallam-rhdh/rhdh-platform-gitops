@@ -1,0 +1,60 @@
+# Example values for an application consuming `idp-service-chart` via `file://` dependency
+idp-service-chart:
+  name: billing-api
+  appId: "APP-2099"
+  ownerGroup: "group:default/team-payments"
+  namespace: billing-app
+
+  image:
+    repository: registry.access.redhat.com/ubi9/openjdk-21-runtime
+    tag: "latest"
+    pullPolicy: IfNotPresent
+
+  service:
+    port: 8080
+    healthCheckPath: /q/health
+
+  clusterBaseDomain: apps.example.com
+
+  tls:
+    certificate:
+      enabled: true
+      issuerRef:
+        name: enterprise-venafi-issuer
+        kind: ClusterIssuer
+        group: cert-manager.io
+    referenceGrant:
+      enabled: true
+      name: allow-shared-gw-tls
+
+  mesh:
+    enabled: true
+    dataplane: ambient
+    denyAll: true
+    gateway:
+      name: shared-gw
+      namespace: gw-ingress
+    httpRoute:
+      enabled: true
+      host: billing-app.apps.example.com
+      pathPrefix: /billing-api
+      rewritePrefix: "/"
+
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 75
+    targetMemoryUtilizationPercentage: 80
+
+  pdb:
+    enabled: true
+    minAvailable: 1
+
+  extraObjects:
+    - apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: '{{ include "app.name" . }}-config'
+      data:
+        BILLING_CURRENCY: AUD

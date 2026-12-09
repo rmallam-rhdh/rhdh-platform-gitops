@@ -4,6 +4,7 @@
 .dist/
 Jenkinsfile
 ci/
+examples/
 *.tgz
 *.swp
 *.bak

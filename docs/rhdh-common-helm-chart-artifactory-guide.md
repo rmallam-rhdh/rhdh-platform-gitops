@@ -292,3 +292,14 @@ autoSync:
   prune: false
   selfHeal: false
 ```
+
+---
+
+## 6. Reference Consumer Examples (`file://` vs `oci://`)
+
+Two complete reference consumer charts are included under `charts/idp-service-chart/examples/`:
+
+| Example Directory | `dependencies[].repository` Format | When to Use |
+| :--- | :--- | :--- |
+| **[`charts/idp-service-chart/examples/app-with-file-dependency/`](../charts/idp-service-chart/examples/app-with-file-dependency/)** | `file://../..` | Local chart development, testing chart edits before publishing, or Git monorepos (`helm dependency update --skip-refresh`). |
+| **[`charts/idp-service-chart/examples/app-with-oci-dependency/`](../charts/idp-service-chart/examples/app-with-oci-dependency/)** | `oci://artifactory.example.com/helm-oci` | OCI registry publishing (`helm push <pkg>.tgz oci://...` — no `index.yaml` required; uses `enableOCI: "true"` and scheme-less `url: artifactory.example.com/helm-oci` in Argo CD's repository `Secret`). |
