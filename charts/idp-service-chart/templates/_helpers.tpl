@@ -16,13 +16,11 @@ backstage.io/kubernetes-id: {{ include "app.name" . }}
 {{- end }}
 
 {{- define "app.meshHost" -}}
-{{- if (.Values.mesh.httpRoute).host }}
-{{- .Values.mesh.httpRoute.host }}
-{{- else if .Values.mesh.host }}
-{{- .Values.mesh.host }}
-{{- else }}
-{{- printf "%s.%s" .Release.Namespace .Values.clusterBaseDomain }}
-{{- end }}
+{{- $host := (((.Values.mesh).httpRoute).host | default "") | toString | trim -}}
+{{- if not $host -}}
+{{- fail "mesh.httpRoute.host must be explicitly set when mesh HTTPRoute (or default Certificate hostname) is enabled — no implicit clusterBaseDomain fallback." -}}
+{{- end -}}
+{{- $host -}}
 {{- end }}
 
 {{- define "app.tlsSecretName" -}}

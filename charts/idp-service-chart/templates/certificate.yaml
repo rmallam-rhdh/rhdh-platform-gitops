@@ -1,6 +1,9 @@
 {{- if and .Values.mesh.enabled (((.Values.tls).certificate).enabled) }}
 {{- $cert := .Values.tls.certificate }}
-{{- $host := include "app.meshHost" . }}
+{{- $host := "" -}}
+{{- if or (not $cert.commonName) (not $cert.dnsNames) -}}
+{{- $host = include "app.meshHost" . -}}
+{{- end -}}
 {{- $secretName := include "app.tlsSecretName" . }}
 # Team-owned Venafi / cert-manager leaf Certificate (no wildcard).
 # Lives in the application team's own namespace and is shared across all

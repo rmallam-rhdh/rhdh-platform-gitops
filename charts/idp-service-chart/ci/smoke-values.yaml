@@ -16,8 +16,6 @@ service:
   port: 8080
   healthCheckPath: /q/health
 
-clusterBaseDomain: apps.example.com
-
 mesh:
   enabled: true
   dataplane: ambient

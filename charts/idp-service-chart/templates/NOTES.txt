@@ -4,13 +4,17 @@ Topology label: backstage.io/kubernetes-id={{ include "app.name" . }}
 
 Mode: Istio Ambient Mesh (istio.io/dataplane-mode=ambient)
 North-south: Existing Istio Gateway ({{ include "app.gatewayRef" . }}) → App-Namespace HTTPRoute → App Pod (HBONE STRICT mTLS)
+  {{- if (ne (((.Values.mesh).httpRoute).enabled | toString) "false") }}
   URL:            https://{{ include "app.meshHost" . }}{{ default "/" (((.Values.mesh).httpRoute).pathPrefix) }}
+  {{- end }}
   Target Gateway: {{ include "app.gatewayRef" . }} (useIdpSharedGateway={{ .Values.useIdpSharedGateway }})
   {{- if (((.Values.tls).certificate).enabled) }}
   Team Cert:      {{ .Release.Namespace }}/{{ include "app.tlsSecretName" . }} (shared via ReferenceGrant {{ default "allow-shared-gw-tls" .Values.tls.referenceGrant.name }})
   {{- end }}
+  {{- if (ne (((.Values.mesh).httpRoute).enabled | toString) "false") }}
   HTTPRoute:      {{ .Release.Namespace }}/{{ include "app.name" . }} (pathPrefix: {{ default "/" (((.Values.mesh).httpRoute).pathPrefix) }})
                   → {{ include "app.name" . }}:{{ .Values.service.port }}
+  {{- end }}
 {{- else }}
 
 Mode: Non-Mesh Workload (istio.io/dataplane-mode=none)

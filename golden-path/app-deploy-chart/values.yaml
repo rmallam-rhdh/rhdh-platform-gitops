@@ -57,8 +57,6 @@ idp-service-chart:
     port: ${{ values.port }}
     healthCheckPath: /health
 
-  clusterBaseDomain: ${{ values.clusterBaseDomain }}
-
   # ----------------------------------------------------------------------------
   # Team-Owned Venafi TLS Certificate & ReferenceGrant (in `${{ values.targetNamespace }}`)
   # NOTE: Set `enabled: false` on sibling microservices in the same namespace

@@ -28,8 +28,6 @@ service:
   port: 8080
   healthCheckPath: /health
 
-clusterBaseDomain: apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
-
 # Team-owned TLS Certificate & Cross-Namespace ReferenceGrant (in app namespace).
 # Enable on the primary deployment owning the team/domain hostname certificate;
 # sibling microservices sharing the same team hostname via path-based routing
@@ -58,9 +56,6 @@ mesh:
   # Platform mesh is 100% Istio Ambient (sidecar mode is disabled and disallowed by schema).
   dataplane: ambient
   denyAll: true
-  # Shared team/domain hostname terminated on the central shared Istio Gateway
-  # (defaults to `<namespace>.<clusterBaseDomain>` when empty).
-  host: ""
   # Reference to the EXISTING Istio Gateway (never created here).
   # - When `useIdpSharedGateway: true`, gateway namespace resolves to `idp-shared-gateway-<environment>`.
   # - When `useIdpSharedGateway: false`, set `name` and `namespace` explicitly below.
@@ -70,7 +65,9 @@ mesh:
     sectionName: ""
   httpRoute:
     enabled: true
-    host: ""
+    # Explicit ingress FQDN attached to the Istio Gateway (REQUIRED when mesh.enabled=true and httpRoute.enabled=true;
+    # supports custom vanity/API domains, GSLB hostnames, or cluster apps FQDNs — zero implicit cluster domain guessing).
+    host: "example-app.apps.example.com"
     # Path-based routing on the shared team hostname (e.g. `/orders`, `/checkout`, or `/`).
     pathPrefix: "/"
     rewritePrefix: ""

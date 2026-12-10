@@ -16,8 +16,6 @@ idp-service-chart:
     port: 8080
     healthCheckPath: /q/health
 
-  clusterBaseDomain: apps.example.com
-
   tls:
     certificate:
       enabled: true

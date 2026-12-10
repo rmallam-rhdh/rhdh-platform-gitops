@@ -188,6 +188,54 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "required": [
+          "mesh"
+        ],
+        "properties": {
+          "mesh": {
+            "required": [
+              "enabled"
+            ],
+            "properties": {
+              "enabled": {
+                "const": true
+              },
+              "httpRoute": {
+                "properties": {
+                  "enabled": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "mesh": {
+            "required": [
+              "httpRoute"
+            ],
+            "properties": {
+              "httpRoute": {
+                "required": [
+                  "host"
+                ],
+                "properties": {
+                  "host": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   ],
   "properties": {
@@ -301,12 +349,6 @@
           "default": "/health"
         }
       }
-    },
-    "clusterBaseDomain": {
-      "type": "string",
-      "title": "OpenShift Cluster Apps Base Domain",
-      "description": "Fallback OpenShift apps domain used to derive <namespace>.<clusterBaseDomain> when mesh.httpRoute.host is omitted.",
-      "minLength": 1
     },
     "tls": {
       "type": "object",
@@ -428,10 +470,6 @@
           "type": "boolean",
           "description": "Creates default-deny AuthorizationPolicy + explicit ALLOW rules for the shared Gateway and Waypoint.",
           "default": true
-        },
-        "host": {
-          "type": "string",
-          "description": "Optional fallback hostname when mesh.httpRoute.host is empty."
         },
         "gateway": {
           "type": "object",
