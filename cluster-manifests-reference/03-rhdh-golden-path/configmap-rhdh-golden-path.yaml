@@ -75,7 +75,7 @@ data:
             devSpacesBaseUrl:
               title: Dev Spaces URL
               type: string
-              default: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+              default: https://devspaces.apps.example.com
       steps:
         - id: fetch-skeleton
           name: Fetch Node.js UDI application skeleton
@@ -219,7 +219,7 @@ data:
             devSpacesBaseUrl:
               title: Dev Spaces URL
               type: string
-              default: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+              default: https://devspaces.apps.example.com
       steps:
         - id: fetch-skeleton
           name: Fetch Node UDI skeleton
@@ -331,7 +331,7 @@ data:
               title: OpenShift apps domain
               description: Host suffix for the mesh ingress Route (no scheme). Default is this ROSA cluster.
               type: string
-              default: apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+              default: apps.example.com
             sonarHostUrl:
               title: SonarQube URL (in-cluster)
               type: string
@@ -339,7 +339,7 @@ data:
             devSpacesBaseUrl:
               title: Dev Spaces URL
               type: string
-              default: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+              default: https://devspaces.apps.example.com
       steps:
         - id: fetch-skeleton
           name: Fetch Node.js golden-path skeleton
@@ -498,7 +498,7 @@ data:
             clusterBaseDomain:
               title: OpenShift apps domain
               type: string
-              default: apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+              default: apps.example.com
             sonarHostUrl:
               title: SonarQube URL (in-cluster)
               type: string
@@ -506,7 +506,7 @@ data:
             devSpacesBaseUrl:
               title: Dev Spaces URL
               type: string
-              default: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+              default: https://devspaces.apps.example.com
       steps:
         - id: fetch-skeleton
           name: Fetch Node.js website skeleton
@@ -670,7 +670,7 @@ data:
             devSpacesBaseUrl:
               title: Dev Spaces URL
               type: string
-              default: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+              default: https://devspaces.apps.example.com
       steps:
         - id: fetch-component
           name: Read catalog component
@@ -759,11 +759,11 @@ data:
             clusterBaseDomain:
               title: OpenShift apps domain
               type: string
-              default: apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+              default: apps.example.com
             devSpacesBaseUrl:
               title: Dev Spaces URL
               type: string
-              default: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+              default: https://devspaces.apps.example.com
       steps:
         - id: fetch-skeleton
           name: Fetch kitchen-sink skeleton
@@ -887,7 +887,7 @@ data:
               title: OpenShift apps domain
               description: Host suffix for the mesh ingress Route (no scheme). Default is this ROSA cluster.
               type: string
-              default: apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+              default: apps.example.com
             sonarHostUrl:
               title: SonarQube URL (in-cluster)
               type: string
@@ -895,7 +895,7 @@ data:
             devSpacesBaseUrl:
               title: Dev Spaces URL
               type: string
-              default: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+              default: https://devspaces.apps.example.com
       steps:
         - id: fetch-skeleton
           name: Fetch Quarkus golden-path skeleton
@@ -1028,7 +1028,7 @@ data:
             devSpacesBaseUrl:
               title: Dev Spaces URL
               type: string
-              default: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+              default: https://devspaces.apps.example.com
       steps:
         - id: fetch-component
           name: Read catalog component

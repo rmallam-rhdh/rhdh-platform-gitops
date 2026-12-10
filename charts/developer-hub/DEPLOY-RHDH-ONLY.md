@@ -44,8 +44,8 @@ Two places. Do not mix them up.
 
 ```yaml
 app:
-  clusterBaseDomain: apps.YOURCLUSTER.openshiftapps.com
-  baseUrl: https://backstage-developer-hub-rhdh.apps.YOURCLUSTER.openshiftapps.com
+  clusterBaseDomain: apps.example.com
+  baseUrl: https://backstage-developer-hub-rhdh.apps.example.com
 ```
 
 Entra redirect URI is `{baseUrl}/api/auth/microsoft/handler/frame`.
@@ -66,7 +66,7 @@ app:
     - host: xxxx.apps.dynatrace.com     # Dynatrace UI
     - host: xxxx.live.dynatrace.com     # Dynatrace API
     - host: sso.dynatrace.com
-    - host: kiali-istio-system.apps.YOURCLUSTER.openshiftapps.com
+    - host: kiali-istio-system.apps.example.com
 ```
 
 In-cluster tools (`jenkins.jenkins.svc`, `sonarqube.sonarqube.svc`, `vault.vault.svc`) do not need to be listed.
@@ -78,7 +78,7 @@ In-cluster tools (`jenkins.jenkins.svc`, `sonarqube.sonarqube.svc`, `vault.vault
 | Plugin | Helm field (do not change) | Env in `rhdh-secrets` | Vault path | Example value |
 |---|---|---|---|---|
 | Jenkins | `plugins.jenkins.instances[0].baseUrl` | `JENKINS_BASE_URL` | `rhdh/jenkins-base-url` | `http://jenkins.jenkins.svc` |
-| Argo CD | `plugins.argocd.instances[0].url` | `ARGOCD_URL` | `rhdh/argocd-url` | `https://openshift-gitops-server-openshift-gitops.apps.YOURCLUSTER.openshiftapps.com` |
+| Argo CD | `plugins.argocd.instances[0].url` | `ARGOCD_URL` | `rhdh/argocd-url` | `https://openshift-gitops-server-openshift-gitops.apps.example.com` |
 | SonarQube | `plugins.sonarqube.baseUrl` | `SONARQUBE_BASE_URL` | `rhdh/sonarqube-base-url` | `http://sonarqube.sonarqube.svc:9000` |
 | Jira | `plugins.jira.baseUrl` | `JIRA_BASE_URL` | `rhdh/jira-base-url` | `https://YOUR.atlassian.net` |
 | Vault plugin | `plugins.vault.baseUrl` | `VAULT_ADDR` | `rhdh/vault-addr` | `http://vault.vault.svc:8200` |
@@ -155,7 +155,7 @@ Skip these three only if you turn Microsoft login off.
 | `KUBE_API_URL` | `kube-api-url` | `https://kubernetes.default.svc` |
 | `KUBE_SA_TOKEN` | `kube-sa-token` | empty if Hub uses in-cluster SA (`values-demo` does this) |
 | `KUBE_CA_DATA` | `kube-ca-data` | empty if in-cluster |
-| `CLUSTER_BASE_DOMAIN` | `cluster-base-domain` | `apps.YOURCLUSTER.openshiftapps.com` |
+| `CLUSTER_BASE_DOMAIN` | `cluster-base-domain` | `apps.example.com` |
 
 ### SaaS
 
@@ -242,8 +242,8 @@ secrets:
 app:
   title: Developer Hub
   organization: YourOrg
-  clusterBaseDomain: apps.YOURCLUSTER.openshiftapps.com
-  baseUrl: https://backstage-developer-hub-rhdh.apps.YOURCLUSTER.openshiftapps.com
+  clusterBaseDomain: apps.example.com
+  baseUrl: https://backstage-developer-hub-rhdh.apps.example.com
   readingAllow:
     # copy the list from section 1, with your hosts
 

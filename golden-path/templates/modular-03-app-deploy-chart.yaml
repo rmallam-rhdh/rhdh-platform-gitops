@@ -49,7 +49,7 @@ spec:
         bitbucketHost:
           title: Bitbucket Data Center Host
           type: string
-          default: bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+          default: bitbucket-dc.apps.example.com
         bitbucketProject:
           title: Bitbucket Project Key (Creates <component>-deploy Repo)
           type: string
@@ -88,7 +88,7 @@ spec:
         clusterBaseDomain:
           title: OpenShift Apps Base Domain
           type: string
-          default: apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+          default: apps.example.com
         routePathPrefix:
           title: HTTPRoute Path Prefix (leave empty to default to /<component-name>)
           type: string

@@ -41,8 +41,8 @@ Copy `values.yaml` (or overlay `values-demo.yaml`) and set:
 app:
   title: Acme Developer Hub
   organization: Acme
-  clusterBaseDomain: apps.<cluster>.openshiftapps.com
-  baseUrl: https://backstage-developer-hub-rhdh.apps.<cluster>.openshiftapps.com
+  clusterBaseDomain: apps.example.com
+  baseUrl: https://backstage-developer-hub-rhdh.apps.example.com
 ```
 
 `baseUrl` **must** match the OpenShift route. Entra redirect URIs are derived from it (see below).
@@ -59,7 +59,7 @@ In Azure Portal create an **App registration** (single tenant):
 1. **Redirect URI** (Web):  
    `{baseUrl}/api/auth/microsoft/handler/frame`  
    Example on this ROSA cluster:  
-   `https://backstage-developer-hub-rhdh.apps.rosa.rosa-89s85.bhg0.p3.openshiftapps.com/api/auth/microsoft/handler/frame`
+   `https://backstage-developer-hub-rhdh.apps.example.com/api/auth/microsoft/handler/frame`
 2. Create a **client secret**. Put ID / secret / tenant into `rhdh-secrets` (never into values).
 3. API permissions: `openid`, `profile`, `email`, `User.Read` (delegated). Admin consent if the tenant requires it.
 

@@ -69,7 +69,7 @@ tls:
 app:
   title: RHDH Enterprise CNPG TLS Lab
   organization: Enterprise Lab
-  clusterBaseDomain: apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+  clusterBaseDomain: apps.example.com
   baseUrl: ""
   readingAllow:
     - host: github.com

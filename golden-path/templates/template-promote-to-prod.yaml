@@ -197,4 +197,4 @@ spec:
         entityRef: ${{ parameters.componentRef }}
       - title: View ServiceNow Change Request
         icon: docs
-        url: https://dev374459.service-now.com/nav_to.do?uri=change_request.do?sysparm_query=number=${{ parameters.serviceNowCr }}
+        url: https://example.service-now.com/nav_to.do?uri=change_request.do?sysparm_query=number=${{ parameters.serviceNowCr }}

@@ -13,15 +13,113 @@ permissions:
 
 jobs:
   auto-merge:
-    if: startsWith(github.head_ref, 'rhdh/devspaces-user-')
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.head_ref, 'rhdh/devspaces-user-')
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository with base branch history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate charts/devspaces-user-namespaces/values.yaml diff
+        run: |
+          python3 - <<'EOF'
+          import re
+          import subprocess
+          import sys
+          import yaml
+
+          TARGET_FILE = "charts/devspaces-user-namespaces/values.yaml"
+
+          changed = subprocess.check_output(
+              ["git", "diff", "--name-only", "origin/main...HEAD"],
+              text=True,
+          ).splitlines()
+          changed = [p.strip() for p in changed if p.strip()]
+          if changed != [TARGET_FILE]:
+              print(f"Disallowed files modified in PR: {changed}", file=sys.stderr)
+              sys.exit(1)
+
+          base_raw = subprocess.check_output(
+              ["git", "show", f"origin/main:{TARGET_FILE}"],
+              text=True,
+          )
+          with open(TARGET_FILE, encoding="utf-8") as fp:
+              head_raw = fp.read()
+
+          base_doc = yaml.safe_load(base_raw) or {}
+          head_doc = yaml.safe_load(head_raw) or {}
+
+          allowed_top_keys = {"defaults", "users"}
+          if set(head_doc.keys()) - allowed_top_keys:
+              print(f"Unexpected top-level keys: {set(head_doc.keys()) - allowed_top_keys}", file=sys.stderr)
+              sys.exit(1)
+
+          if head_doc.get("defaults") != base_doc.get("defaults"):
+              print("Disallowed modification to 'defaults' block in values.yaml", file=sys.stderr)
+              sys.exit(1)
+
+          base_users = base_doc.get("users") or {}
+          head_users = head_doc.get("users") or {}
+          if not isinstance(base_users, dict) or not isinstance(head_users, dict):
+              print("'users' must be a mapping", file=sys.stderr)
+              sys.exit(1)
+
+          for slug, existing in base_users.items():
+              if slug not in head_users or head_users[slug] != existing:
+                  print(f"Disallowed modification or removal of existing user entry '{slug}'", file=sys.stderr)
+                  sys.exit(1)
+
+          added_slugs = set(head_users.keys()) - set(base_users.keys())
+          if not added_slugs or len(added_slugs) > 1:
+              print(f"Expected exactly 1 new user entry under 'users', got: {sorted(added_slugs)}", file=sys.stderr)
+              sys.exit(1)
+
+          slug_re = re.compile(r"^[a-z0-9]([-a-z0-9]{0,38}[a-z0-9])?$")
+          ns_re = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?-devspaces-[a-z0-9]{3,12}$")
+          forbidden_prefixes = ("openshift-", "kube-")
+          forbidden_names = {
+              "default", "openshift", "openshift-gitops", "rhdh",
+              "kube-system", "kube-public", "kube-node-lease",
+              "vault", "istio-system", "jenkins", "sonarqube",
+          }
+          allowed_entry_keys = {
+              "openShiftUser", "namespace", "appId", "groupName",
+              "initialAppName", "initialAppRepoUrl", "initialAppPort", "runtimeCommand",
+          }
+
+          for slug in added_slugs:
+              if not slug_re.match(slug):
+                  print(f"Invalid user slug '{slug}'", file=sys.stderr)
+                  sys.exit(1)
+              entry = head_users[slug]
+              if not isinstance(entry, dict) or (set(entry.keys()) - allowed_entry_keys):
+                  print(f"Disallowed keys in user entry '{slug}': {entry}", file=sys.stderr)
+                  sys.exit(1)
+              ns = str(entry.get("namespace", ""))
+              if (
+                  not ns_re.match(ns)
+                  or not ns.startswith(f"{slug}-devspaces-")
+                  or ns in forbidden_names
+                  or ns.startswith(forbidden_prefixes)
+              ):
+                  print(f"Disallowed or mismatched namespace '{ns}' for user '{slug}'", file=sys.stderr)
+                  sys.exit(1)
+
+          print(f"Validated {TARGET_FILE} addition for {sorted(added_slugs)} successfully.")
+          EOF
+
       - name: Auto-merge RHDH Golden Path Dev Spaces namespace update
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          HEAD_REF: ${{ github.head_ref }}
         run: |
-          gh pr merge "${{ github.event.pull_request.number }}" \
-            --repo "${{ github.repository }}" \
+          gh pr merge "$PR_NUMBER" \
+            --repo "$REPO" \
             --squash \
             --delete-branch \
-            --subject "feat(devspaces): auto-merge RHDH Golden Path user namespace (${{ github.head_ref }})"
+            --subject "feat(devspaces): auto-merge RHDH Golden Path user namespace (${HEAD_REF})"

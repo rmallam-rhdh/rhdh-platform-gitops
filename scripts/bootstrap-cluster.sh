@@ -13,7 +13,7 @@
 #   6. Jenkins GitHub Organization Folder (`demo`) for Golden Path webhook builds
 #
 # Usage:
-#   export CLUSTER_BASE_DOMAIN="apps.rosa.<cluster>.<domain>.p3.openshiftapps.com"
+#   export CLUSTER_BASE_DOMAIN="apps.example.com"
 #   export RHDH_SECRETS_FILE="/path/to/filled-rhdh-secrets.yaml"   # optional if already applied
 #   ./scripts/bootstrap-cluster.sh
 # ==============================================================================

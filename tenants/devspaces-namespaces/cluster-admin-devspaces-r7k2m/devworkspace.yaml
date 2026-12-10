@@ -37,9 +37,9 @@ spec:
             path: /checode
         env:
           - name: CHE_DASHBOARD_URL
-            value: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+            value: https://devspaces.apps.example.com
           - name: CHE_PLUGIN_REGISTRY_URL
-            value: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com/plugin-registry/v3
+            value: https://devspaces.apps.example.com/plugin-registry/v3
           - name: CHE_PLUGIN_REGISTRY_INTERNAL_URL
             value: http://plugin-registry.openshift-devspaces.svc:8080/v3
           - name: OPENVSX_REGISTRY_URL
@@ -61,9 +61,9 @@ spec:
             path: /checode
         env:
           - name: CHE_DASHBOARD_URL
-            value: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+            value: https://devspaces.apps.example.com
           - name: CHE_PLUGIN_REGISTRY_URL
-            value: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com/plugin-registry/v3
+            value: https://devspaces.apps.example.com/plugin-registry/v3
           - name: CHE_PLUGIN_REGISTRY_INTERNAL_URL
             value: http://plugin-registry.openshift-devspaces.svc:8080/v3
           - name: OPENVSX_REGISTRY_URL

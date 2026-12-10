@@ -68,12 +68,14 @@ check_file() {
 check_file "$PROD" "production"
 check_file "$DEMO" "demo"
 
-# Demo overlay: guest login + ESO (secrets live in Vault).
-grep -q "name: user:default/guest" "$DEMO" || { echo "FAIL demo missing guest admin object"; fail=1; }
+# Demo overlay: guest login disabled (no guest superuser bypass) + ESO (secrets live in Vault).
+grep -q "name: user:default/guest" "$DEMO" && { echo "FAIL demo must not grant guest admin/superUser"; fail=1; }
+grep -q "name: user:default/guest" "$PROD" && { echo "FAIL prod must not grant guest admin/superUser"; fail=1; }
 grep -q "kind: ExternalSecret" "$DEMO" || { echo "FAIL demo missing ExternalSecret"; fail=1; }
 grep -q "kind: ExternalSecret" "$PROD" || { echo "FAIL production missing ExternalSecret"; fail=1; }
 grep -q "remoteRef:" "$DEMO" || { echo "FAIL demo ExternalSecret missing remoteRef"; fail=1; }
-grep -q "dangerouslyAllowOutsideDevelopment" "$DEMO" || { echo "FAIL demo missing guest provider"; fail=1; }
+grep -q "dangerouslyAllowOutsideDevelopment: true" "$DEMO" && { echo "FAIL demo must not allow guest outside dev"; fail=1; }
+grep -q "dangerouslyAllowOutsideDevelopment: true" "$PROD" && { echo "FAIL prod must not allow guest outside dev"; fail=1; }
 grep -q "kubernetes.clusters.read" "$DEMO" || { echo "FAIL demo missing kubernetes.clusters.read"; fail=1; }
 grep -q "kubernetes.resources.read" "$DEMO" || { echo "FAIL demo missing kubernetes.resources.read"; fail=1; }
 for perm in scaffolder.template.parameter.read scaffolder.template.step.read scaffolder.action.execute catalog.location.create catalog.location.read; do
@@ -146,14 +148,14 @@ d = YAML.safe_load(unindented)
 %w[app auth catalog jenkins argocd kubernetes snyk permission].each do |k|
   raise "missing app-config key #{k}" unless d.key?(k)
 end
-raise "guest missing" unless d.dig("auth", "providers", "guest")
+raise "guest must be disabled" if d.dig("auth", "providers", "guest")
 raise "snyk should be mocked in demo" unless d.dig("snyk", "mocked") == true
 jenkins_url = d.dig("jenkins", "instances", 0, "baseUrl")
 raise "demo jenkins url #{jenkins_url}" unless jenkins_url == "http://jenkins.jenkins.svc"
 sonar_url = d.dig("sonarqube", "baseUrl")
 raise "demo sonar url #{sonar_url}" unless sonar_url == "http://sonarqube.sonarqube.svc:9000"
 jira_url = d.dig("jira", "baseUrl")
-raise "demo jira url #{jira_url}" unless jira_url == "https://mallamrakeshkumar.atlassian.net"
+raise "demo jira url #{jira_url}" unless jira_url == "https://acme.atlassian.net"
 raise "demo jira must use cloud search (POST /search/jql)" unless d.dig("jira", "product") == "cloud"
 proxy_jira = d.dig("proxy", "endpoints", "/jira/api") || {}
 unless Array(proxy_jira["allowedMethods"]).include?("POST")
@@ -163,7 +165,7 @@ jira_auth = proxy_jira.dig("headers", "Authorization").to_s
 raise "demo jira proxy must send Basic ${JIRA_TOKEN}, not Bearer" unless jira_auth == "${JIRA_TOKEN}"
 proxy_dt = d.dig("proxy", "endpoints", "/dynatrace") || {}
 raise "demo missing /dynatrace proxy" if proxy_dt.empty?
-raise "demo dynatrace proxy target #{proxy_dt["target"]}" unless proxy_dt["target"] == "https://wkf10640.live.dynatrace.com/api/v2"
+raise "demo dynatrace proxy target #{proxy_dt["target"]}" unless proxy_dt["target"] == "https://example.live.dynatrace.com/api/v2"
 dt_auth = proxy_dt.dig("headers", "Authorization").to_s
 raise "demo dynatrace proxy must send Api-Token" unless dt_auth.start_with?("Api-Token ")
 locs = d.dig("catalog", "locations") || []
@@ -259,7 +261,7 @@ if grep -q "istio.io/dataplane-mode: ambient" "$DEPLOY"; then
 else
   echo "OK  values-deploy has no ambient enrolment"
 fi
-if grep -q "dev374459.service-now.com" "$DEMO"; then
+if grep -q "example.service-now.com" "$DEMO"; then
   echo "OK  demo readingAllow ServiceNow host"
 else
   echo "FAIL demo missing ServiceNow readingAllow host"

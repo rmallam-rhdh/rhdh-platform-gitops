@@ -36,9 +36,9 @@ vault:
 # In-cluster names are intentionally absent.
 allow:
   - .service-now.com
-  - mallamrakeshkumar.atlassian.net
-  - wkf10640.live.dynatrace.com
-  - wkf10640.apps.dynatrace.com
+  - acme.atlassian.net
+  - example.live.dynatrace.com
+  - example.apps.dynatrace.com
   - sso.dynatrace.com
   - login.microsoftonline.com
   - graph.microsoft.com
@@ -50,5 +50,5 @@ allow:
   - bitbucket.org
   - ghcr.io
   - registry.access.redhat.com
-  - .openshiftapps.com
+  - .apps.example.com
   - .pagerduty.com

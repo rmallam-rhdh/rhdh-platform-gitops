@@ -41,7 +41,7 @@ Do not also sync an Application that creates `Istio`, `CheCluster`, `Backstage`,
 
 Edit `charts/developer-hub/values-deploy.yaml` (do not add another overlay file) and set `app.clusterBaseDomain` to this cluster’s `*.apps` domain. The Hub URL, the OpenShift GitOps URL, and the Dev Spaces links inside the golden-path templates are derived from that value. The same file is where you flip `secrets.mode` (`external` when Secret `rhdh-secrets` already exists, `eso` when Vault + External Secrets should own it) and `httpProxy.enabled`.
 
-`values-demo.yaml` is the lab shape: guest and Entra (`mallamrakeshgmail.onmicrosoft.com`), LDAP, the kitchen-sink catalog, and the Node.js and Quarkus templates mounted from this chart. On the Entra app `rhdh-login`, set the Web redirect to `https://backstage-developer-hub-rhdh.<clusterBaseDomain>/api/auth/microsoft/handler/frame`.
+`values-demo.yaml` is the lab shape: guest and Entra (`example.onmicrosoft.com`), LDAP, the kitchen-sink catalog, and the Node.js and Quarkus templates mounted from this chart. On the Entra app `rhdh-login`, set the Web redirect to `https://backstage-developer-hub-rhdh.<clusterBaseDomain>/api/auth/microsoft/handler/frame`.
 
 CNPG writes Secret `rhdh-pg-app`. The Hub chart reads it. The Cluster CR itself is only in `charts/cnpg`.
 

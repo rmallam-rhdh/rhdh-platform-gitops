@@ -8,9 +8,9 @@ mesh:
   ambient: false
 
 app:
-  clusterBaseDomain: apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+  clusterBaseDomain: apps.example.com
   baseUrl: ""
-  devspacesBaseUrl: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+  devspacesBaseUrl: https://devspaces.apps.example.com
 
 # This lab already has Secret rhdh-secrets. Do not let GitOps replace it.
 secrets:
@@ -24,13 +24,13 @@ plugins:
   vault:
     enabled: false
   kubernetes:
-    clusterName: rosa-rwx5g
+    clusterName: example-nonprod
     extraClusters:
-      - name: rosa-wfnmw-prod
-        url: https://api.rosa-wfnmw.xvzo.p3.openshiftapps.com:443
+      - name: example-prod
+        url: https://api.example.com:6443
         authProvider: serviceAccount
         serviceAccountToken: "${CLUSTER2_KUBE_TOKEN}"
-        skipTLSVerify: true
+        skipTLSVerify: false
   # Public route is proxied by axios (NO_PROXY suffix match is exact unless
   # the entry has a leading dot). In-cluster matches `.svc` and skips Squid.
   kiali:

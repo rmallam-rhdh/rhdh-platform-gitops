@@ -14,7 +14,7 @@
 #        and initial DevWorkspace before the user opens Dev Spaces.
 # ==============================================================================
 defaults:
-  devSpacesBaseUrl: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+  devSpacesBaseUrl: https://devspaces.apps.example.com
   pluginRegistryInternalUrl: http://plugin-registry.openshift-devspaces.svc:8080/v3
   codeImage: registry.redhat.io/devspaces/code-rhel9:3.30
   udiImage: registry.redhat.io/devspaces/udi-rhel9:3.30

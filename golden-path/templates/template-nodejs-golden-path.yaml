@@ -116,7 +116,7 @@ spec:
         devSpacesBaseUrl:
           title: OpenShift Dev Spaces URL
           type: string
-          default: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+          default: https://devspaces.apps.example.com
 
     - title: 3. Command Centre Tabs & Multi-Cluster Runtime Wiring
       properties:
@@ -147,7 +147,7 @@ spec:
         clusterBaseDomain:
           title: OpenShift Apps Domain
           type: string
-          default: apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+          default: apps.example.com
         sharedGatewayName:
           title: Shared Mesh Ingress Gateway Name
           description: Centrally managed Istio Gateway receiving SNI passthrough traffic from OpenShift Routes.

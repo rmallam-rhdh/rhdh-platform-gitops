@@ -5,12 +5,12 @@
     "links": [
       {
         "label": "OpenShift Dev Spaces",
-        "url": "https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com",
+        "url": "https://devspaces.apps.example.com",
         "iconUrl": "code"
       },
       {
         "label": "Bitbucket Data Center",
-        "url": "https://bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com",
+        "url": "https://bitbucket-dc.apps.example.com",
         "iconUrl": "scmp"
       },
       {
@@ -31,7 +31,7 @@
     "links": [
       {
         "label": "Jenkins CI/CD",
-        "url": "https://jenkins-jenkins.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com",
+        "url": "https://jenkins-jenkins.apps.example.com",
         "iconUrl": "build"
       },
       {

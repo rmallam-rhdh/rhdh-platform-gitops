@@ -8,4 +8,4 @@ image:
 
 trafficGenerator:
   enabled: true
-  clusterBaseDomain: apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+  clusterBaseDomain: apps.example.com

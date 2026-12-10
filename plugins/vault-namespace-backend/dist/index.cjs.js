@@ -34,7 +34,7 @@ function requestJson(urlStr, { method = 'GET', headers = {}, body } = {}) {
         path: `${u.pathname}${u.search}`,
         method,
         headers: reqHeaders,
-        rejectUnauthorized: false,
+        rejectUnauthorized: process.env.VAULT_SKIP_TLS_VERIFY !== 'true',
       },
       res => {
         let raw = '';

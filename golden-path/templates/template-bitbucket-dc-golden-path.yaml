@@ -35,7 +35,7 @@ spec:
           ui:field: RepoUrlPicker
           ui:options:
             allowedHosts:
-              - bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+              - bitbucket-dc.apps.example.com
             allowedProjects:
               - PLAT
               - PAY
@@ -69,7 +69,7 @@ spec:
         clusterBaseDomain:
           title: OpenShift Apps Domain
           type: string
-          default: apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+          default: apps.example.com
         sharedGatewayName:
           title: Shared Mesh Ingress Gateway Name
           type: string

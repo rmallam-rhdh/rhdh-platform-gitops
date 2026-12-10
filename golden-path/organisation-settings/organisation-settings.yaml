@@ -18,9 +18,9 @@ spec:
   type: configuration
   owner: group:default/platform-team
   # Platform & SCM URLs
-  bitbucketHost: bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
-  devSpacesUrl: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
-  clusterBaseDomain: apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+  bitbucketHost: bitbucket-dc.apps.example.com
+  devSpacesUrl: https://devspaces.apps.example.com
+  clusterBaseDomain: apps.example.com
   # Dev Spaces User Namespaces GitOps Repo
   devspacesGitopsProject: PLAT
   devspacesGitopsRepo: devspaces-workspace-ns

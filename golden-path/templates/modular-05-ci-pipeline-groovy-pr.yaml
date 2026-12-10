@@ -53,7 +53,7 @@ spec:
           ui:field: RepoUrlPicker
           ui:options:
             allowedHosts:
-              - bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+              - bitbucket-dc.apps.example.com
             allowedProjects:
               - PLAT
               - PAY

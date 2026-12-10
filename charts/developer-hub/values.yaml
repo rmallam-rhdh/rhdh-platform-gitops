@@ -20,7 +20,7 @@ instance:
     # false when database.external.enabled — RHDH talks to CNPG instead.
     enableLocalDb: true
   extraEnvs:
-    nodeTlsRejectUnauthorized: "0"
+    nodeTlsRejectUnauthorized: ""
   secretsName: rhdh-secrets
   dynamicPluginsRoot:
     size: 8Gi
@@ -67,7 +67,7 @@ auth:
   guest:
     enabled: false
     userEntityRef: user:default/guest
-    dangerouslyAllowOutsideDevelopment: true
+    dangerouslyAllowOutsideDevelopment: false
   microsoft:
     enabled: true
     domainHint: acme.example.com
@@ -85,9 +85,9 @@ auth:
     clientSecret: "${GITHUB_OAUTH_CLIENT_SECRET}"
   bitbucketServer:
     enabled: false
-    host: "bitbucket-dc.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com"
+    host: "bitbucket-dc.apps.example.com"
     clientId: "rhdh-bitbucket-dc-client"
-    clientSecret: "rhdh-bitbucket-dc-secret-2026"
+    clientSecret: "${BITBUCKET_OAUTH_CLIENT_SECRET}"
 
 catalog:
   processingIntervalSeconds: 30
@@ -155,7 +155,7 @@ integrations:
   bitbucketServer:
     enabled: false
     host: "${BITBUCKET_SERVER_HOST}"
-    token: "${BITBUCKET_SERVER_TOKEN}"
+    token: "${BITBUCKET_TOKEN}"
 
 permission:
   enabled: true
@@ -353,7 +353,7 @@ database:
       password: password
       database: dbname
     ssl:
-      rejectUnauthorized: false
+      rejectUnauthorized: true
 
 # Public enterprise CA trust bundle mounted via NODE_EXTRA_CA_CERTS (key `ca.crt` ONLY;
 # no client/server TLS keys or Subordinate CA keys in the workload namespace).
@@ -496,7 +496,7 @@ plugins:
     # Custom Enterprise Vault Namespace dynamic plugin (Kube Auth + X-Vault-Namespace + RHDH RBAC)
     enabled: false
     backendPackage: https://raw.githubusercontent.com/rmallam-rhdh/rhdh-platform-gitops/main/plugins/dist/internal-plugin-vault-namespace-backend-dynamic-0.1.0.tgz
-    backendIntegrity: sha512-o4DIRONNFmVSoiu+nXtrPaswRV/xZ83m5mMy1182DNx6aDM5jlHl5sj5c7xYfX+6ZrzifpDPmIQgsUYfmLbPzA==
+    backendIntegrity: sha512-C0ZaUEqQnzonVmV8bYRuDf3pb50+pxSeZkdKfBvva7m5rB9MmXN+fNG8Z2a5HksLPnBTjZA5QwVXgaqNLjzk0A==
     frontendPackage: https://raw.githubusercontent.com/rmallam-rhdh/rhdh-platform-gitops/main/plugins/dist/internal-plugin-vault-namespace-dynamic-0.1.0.tgz
     frontendIntegrity: sha512-UNpDhJl9zUKOGLZJSXgdMKUNYrB7bBfdMCjjN2gNukGZUScJYuXJnjMy83upc0lI/cVhR1S9x37MxLBw/aesYA==
     baseUrl: "${VAULT_ADDR}"
@@ -553,7 +553,7 @@ plugins:
     frontendPackage: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-community-plugin-kiali:bs_1.49.4__1.50.2
     backendPackage: oci://ghcr.io/redhat-developer/rhdh-plugin-export-overlays/backstage-community-plugin-kiali-backend:bs_1.49.4__1.29.1
     url: "${KIALI_URL}"
-    skipTLSVerify: true
+    skipTLSVerify: false
     serviceAccountToken: "${KUBE_SA_TOKEN}"
     caData: ""
 
@@ -704,8 +704,10 @@ secrets:
     ARTIFACTORY_TOKEN: artifactory-token
     BITBUCKET_USERNAME: bitbucket-username
     BITBUCKET_APP_PASSWORD: bitbucket-app-password
+    BITBUCKET_OAUTH_CLIENT_SECRET: bitbucket-oauth-client-secret
     BITBUCKET_SERVER_HOST: bitbucket-server-host
     BITBUCKET_SERVER_TOKEN: bitbucket-server-token
+    BITBUCKET_TOKEN: bitbucket-token
     VAULT_ADDR: vault-addr
     VAULT_TOKEN: vault-list-token
     SERVICENOW_BASE_URL: servicenow-base-url
@@ -748,6 +750,8 @@ secrets:
     ARTIFACTORY_TOKEN: placeholder
     BITBUCKET_USERNAME: placeholder
     BITBUCKET_APP_PASSWORD: placeholder
+    BITBUCKET_OAUTH_CLIENT_SECRET: placeholder
+    BITBUCKET_TOKEN: placeholder
     SERVICENOW_BASE_URL: https://example.service-now.com
     SERVICENOW_USERNAME: placeholder
     SERVICENOW_PASSWORD: placeholder

@@ -33,7 +33,7 @@ instance:
     enableLocalDb: true
   secretsName: rhdh-kerberos-secrets
   extraEnvs:
-    nodeTlsRejectUnauthorized: "0"
+    nodeTlsRejectUnauthorized: ""
   extraFiles:
     rbacPolicies: true
     branding: true
@@ -42,28 +42,29 @@ instance:
 app:
   title: Kerberos Proxy Lab Hub
   organization: Lab
-  clusterBaseDomain: apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+  clusterBaseDomain: apps.example.com
   baseUrl: ""
-  devspacesBaseUrl: https://devspaces.apps.rosa.rosa-rwx5g.f8y9.p3.openshiftapps.com
+  devspacesBaseUrl: https://devspaces.apps.example.com
   readingAllow:
     - host: example.com
     - host: www.example.com
     - host: httpbin.org
     - host: github.com
     - host: api.github.com
-    - host: mallamrakeshkumar.atlassian.net
+    - host: acme.atlassian.net
     - host: "*.atlassian.net"
     - host: "*.service-now.com"
-    - host: dev374459.service-now.com
+    - host: example.service-now.com
 
 auth:
   environment: development
   signInPage:
-    - guest
+    - microsoft
   guest:
-    enabled: true
-  microsoft:
     enabled: false
+    dangerouslyAllowOutsideDevelopment: false
+  microsoft:
+    enabled: true
   github:
     enabled: false
 
@@ -86,8 +87,9 @@ catalog:
 permission:
   enabled: true
   adminUsers:
-    - name: user:default/guest
-  adminGroups: []
+    - name: user:default/platform-admin
+  adminGroups:
+    - name: group:default/platform-team
   pluginsWithPermission:
     - catalog
     - scaffolder

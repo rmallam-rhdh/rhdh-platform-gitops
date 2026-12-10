@@ -13,41 +13,169 @@ permissions:
 
 jobs:
   validate-and-merge:
-    if: startsWith(github.head_ref, 'rhdh/tenant-')
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.head_ref, 'rhdh/tenant-')
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout PR branch
+      - name: Checkout PR branch with base history
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Validate tenant manifests
         run: |
           python3 - <<'EOF'
-          import glob, sys, yaml
-          files = glob.glob("tenants/devspaces-namespaces/*/*.yaml")
-          if not files:
-              print("No tenant YAML files found")
+          import glob
+          import os
+          import re
+          import subprocess
+          import sys
+          import yaml
+
+          changed = subprocess.check_output(
+              ["git", "diff", "--name-only", "origin/main...HEAD"],
+              text=True,
+          ).splitlines()
+          changed = [p.strip() for p in changed if p.strip()]
+          if not changed:
+              print("No changed files in PR", file=sys.stderr)
               sys.exit(1)
-          allowed_kinds = {"Namespace", "ResourceQuota", "LimitRange", "RoleBinding", "DevWorkspace", "DevWorkspaceTemplate"}
+
+          path_re = re.compile(r"^tenants/devspaces-namespaces/([a-z0-9][-a-z0-9]*)/[a-zA-Z0-9._-]+\.yaml$")
+          for path in changed:
+              if not path_re.match(path):
+                  print(f"Disallowed file path in tenant PR: {path}", file=sys.stderr)
+                  sys.exit(1)
+
+          files = sorted(glob.glob("tenants/devspaces-namespaces/*/*.yaml"))
+          if not files:
+              print("No tenant YAML files found", file=sys.stderr)
+              sys.exit(1)
+
+          tenant_ns_re = re.compile(r"^[a-z0-9]([-a-z0-9]*[a-z0-9])?-devspaces-[a-z0-9]{3,12}$")
+          forbidden_prefixes = ("openshift-", "kube-")
+          forbidden_namespaces = {
+              "default",
+              "openshift",
+              "openshift-gitops",
+              "rhdh",
+              "kube-system",
+              "kube-public",
+              "kube-node-lease",
+              "vault",
+              "istio-system",
+              "jenkins",
+              "sonarqube",
+          }
+          allowed_kinds = {
+              "Namespace",
+              "ResourceQuota",
+              "LimitRange",
+              "RoleBinding",
+              "DevWorkspace",
+              "DevWorkspaceTemplate",
+          }
+          allowed_cluster_roles = {"admin", "edit", "view"}
+
+          def check_tenant_name(name: str, source: str) -> None:
+              if (
+                  not name
+                  or name in forbidden_namespaces
+                  or name.startswith(forbidden_prefixes)
+                  or not tenant_ns_re.match(name)
+              ):
+                  print(f"Rejected disallowed or non-tenant namespace '{name}' in {source}", file=sys.stderr)
+                  sys.exit(1)
+
           for f in files:
-              with open(f) as fp:
+              parts = os.path.normpath(f).split(os.sep)
+              if len(parts) != 4:
+                  print(f"Unexpected path depth for {f}", file=sys.stderr)
+                  sys.exit(1)
+              folder_ns = parts[2]
+              check_tenant_name(folder_ns, f)
+
+              with open(f, encoding="utf-8") as fp:
                   for doc in yaml.safe_load_all(fp):
                       if not doc:
                           continue
+                      if not isinstance(doc, dict):
+                          print(f"Invalid YAML document in {f}", file=sys.stderr)
+                          sys.exit(1)
                       kind = doc.get("kind")
                       if kind not in allowed_kinds:
-                          print(f"Disallowed kind {kind} in {f}")
+                          print(f"Disallowed kind '{kind}' in {f}", file=sys.stderr)
                           sys.exit(1)
+
+                      meta = doc.get("metadata") or {}
+                      if not isinstance(meta, dict):
+                          print(f"Missing metadata mapping in {f}", file=sys.stderr)
+                          sys.exit(1)
+
                       if kind == "Namespace":
-                          labels = doc.get("metadata", {}).get("labels", {})
-                          ann = doc.get("metadata", {}).get("annotations", {})
-                          assert labels.get("app.kubernetes.io/part-of") == "che.eclipse.org", f"Missing che part-of label in {f}"
-                          assert labels.get("app.kubernetes.io/component") == "workspaces-namespace", f"Missing workspaces-namespace label in {f}"
-                          assert ann.get("che.eclipse.org/username"), f"Missing che.eclipse.org/username annotation in {f}"
+                          ns_name = meta.get("name")
+                          if not isinstance(ns_name, str) or ns_name != folder_ns:
+                              print(
+                                  f"Namespace metadata.name '{ns_name}' must match tenant folder '{folder_ns}' in {f}",
+                                  file=sys.stderr,
+                              )
+                              sys.exit(1)
+                          if "namespace" in meta and meta.get("namespace") != folder_ns:
+                              print(f"Unexpected metadata.namespace on Namespace in {f}", file=sys.stderr)
+                              sys.exit(1)
+                          check_tenant_name(ns_name, f)
+                          labels = meta.get("labels") or {}
+                          ann = meta.get("annotations") or {}
+                          if labels.get("app.kubernetes.io/part-of") != "che.eclipse.org":
+                              print(f"Missing che part-of label in {f}", file=sys.stderr)
+                              sys.exit(1)
+                          if labels.get("app.kubernetes.io/component") != "workspaces-namespace":
+                              print(f"Missing workspaces-namespace label in {f}", file=sys.stderr)
+                              sys.exit(1)
+                          if not ann.get("che.eclipse.org/username"):
+                              print(f"Missing che.eclipse.org/username annotation in {f}", file=sys.stderr)
+                              sys.exit(1)
+                      else:
+                          doc_ns = meta.get("namespace")
+                          if not isinstance(doc_ns, str) or not doc_ns.strip():
+                              print(f"Missing required metadata.namespace on {kind} in {f}", file=sys.stderr)
+                              sys.exit(1)
+                          check_tenant_name(doc_ns, f)
+                          if doc_ns != folder_ns:
+                              print(
+                                  f"Manifest metadata.namespace '{doc_ns}' does not match tenant folder '{folder_ns}' in {f}",
+                                  file=sys.stderr,
+                              )
+                              sys.exit(1)
+
+                      if kind == "RoleBinding":
+                          role_ref = doc.get("roleRef") or {}
+                          if (
+                              not isinstance(role_ref, dict)
+                              or role_ref.get("apiGroup", "rbac.authorization.k8s.io") != "rbac.authorization.k8s.io"
+                              or role_ref.get("kind") != "ClusterRole"
+                              or role_ref.get("name") not in allowed_cluster_roles
+                          ):
+                              print(
+                                  f"Disallowed RoleBinding roleRef {role_ref} in {f}; "
+                                  f"must be ClusterRole in {sorted(allowed_cluster_roles)}",
+                                  file=sys.stderr,
+                              )
+                              sys.exit(1)
+
           print(f"Validated {len(files)} tenant YAML files successfully.")
           EOF
 
       - name: Auto-merge tenant provisioning PR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          HEAD_REF: ${{ github.head_ref }}
         run: |
-          gh pr merge "${{ github.event.pull_request.number }}" --squash --delete-branch
+          gh pr merge "$PR_NUMBER" \
+            --repo "$REPO" \
+            --squash \
+            --delete-branch \
+            --subject "feat(tenants): auto-merge RHDH Dev Spaces tenant (${HEAD_REF})"
