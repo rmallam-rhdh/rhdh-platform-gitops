@@ -138,9 +138,23 @@ idp-service-chart:
     requests:
       cpu: ${{ "100m" if values.runtimeType == "quarkus" else "50m" }}
       memory: ${{ "256Mi" if values.runtimeType == "quarkus" else "128Mi" }}
+      ephemeral-storage: 256Mi
     limits:
       cpu: ${{ "500m" if values.runtimeType == "quarkus" else "250m" }}
       memory: ${{ "512Mi" if values.runtimeType == "quarkus" else "256Mi" }}
+      ephemeral-storage: 1Gi
+
+  # ServiceAccount & Namespace RBAC:
+  # When `rbac.enabled: false` (default), `automountServiceAccountToken` is automatically `false`.
+  # When `rbac.enabled: true`, `Role` + `RoleBinding` are created and `automountServiceAccountToken` becomes `true`.
+  serviceAccount:
+    annotations: {}
+    automountServiceAccountToken: null
+
+  rbac:
+    enabled: false
+    rules: []
+    additionalRoleBindings: []
 
   # ----------------------------------------------------------------------------
   # Autoscaling (HPA) & PodDisruptionBudget (PDB)

@@ -1,0 +1,54 @@
+{{- $rbac := .Values.rbac | default dict -}}
+{{- if $rbac.enabled }}
+{{- $hasRules := gt (len ($rbac.rules | default list)) 0 -}}
+{{- $hasExtraBindings := gt (len ($rbac.additionalRoleBindings | default list)) 0 -}}
+{{- if and (not $hasRules) (not $hasExtraBindings) -}}
+{{- fail "rbac.enabled=true requires non-empty 'rbac.rules' (to create Role + RoleBinding) or 'rbac.additionalRoleBindings' (to bind to an existing Role/ClusterRole)." -}}
+{{- end -}}
+{{- if $hasRules }}
+{{- $roleName := default (include "app.name" .) $rbac.roleName -}}
+{{- $rbName := default (include "app.name" .) $rbac.roleBindingName -}}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $roleName }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+rules:
+  {{- toYaml $rbac.rules | nindent 2 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $rbName }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "app.name" . }}
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $roleName }}
+{{- end }}
+{{- range $idx, $binding := ($rbac.additionalRoleBindings | default list) }}
+{{- if or $hasRules (gt $idx 0) }}
+---
+{{- end }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ default (printf "%s-%s" (include "app.name" $) $binding.roleName) $binding.name }}
+  labels:
+    {{- include "app.labels" $ | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "app.name" $ }}
+    namespace: {{ $.Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: {{ default "ClusterRole" $binding.kind }}
+  name: {{ $binding.roleName }}
+{{- end }}
+{{- end }}

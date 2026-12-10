@@ -76,3 +76,14 @@ backstage.io/kubernetes-id: {{ include "app.name" . }}
 {{- define "app.gatewayRef" -}}
 {{- printf "%s/%s" (include "app.gatewayNamespace" .) (include "app.gatewayName" .) }}
 {{- end }}
+
+{{- define "app.automountServiceAccountToken" -}}
+{{- $sa := .Values.serviceAccount | default dict -}}
+{{- if and (hasKey $sa "automountServiceAccountToken") (not (kindIs "invalid" $sa.automountServiceAccountToken)) -}}
+{{- $sa.automountServiceAccountToken | toString -}}
+{{- else if ((.Values.rbac).enabled) -}}
+true
+{{- else -}}
+false
+{{- end -}}
+{{- end }}

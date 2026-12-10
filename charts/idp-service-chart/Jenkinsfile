@@ -41,7 +41,15 @@ pipeline {
           helm template full-smoke . --namespace payments-app -f ci/smoke-values.yaml > /tmp/rendered-full.yaml
           helm template dr-smoke . --namespace payments-app -f ci/smoke-values.yaml --set mesh.destinationRule.enabled=true > /tmp/rendered-dr.yaml
           helm template nonmesh-smoke . --namespace legacy-app --set mesh.enabled=false --set useIdpSharedGateway=false --set route.enabled=true --set route.host=legacy-app.apps.example.com > /tmp/rendered-nonmesh.yaml
+          helm template rbac-smoke . --namespace payments-app -f ci/smoke-values.yaml --set rbac.enabled=true --set 'rbac.rules[0].apiGroups[0]=' --set 'rbac.rules[0].resources[0]=configmaps' --set 'rbac.rules[0].verbs[0]=get' > /tmp/rendered-rbac.yaml
 
+          grep -q "ephemeral-storage: 256Mi" /tmp/rendered-default.yaml
+          grep -q "ephemeral-storage: 1Gi" /tmp/rendered-default.yaml
+          grep -q "automountServiceAccountToken: false" /tmp/rendered-default.yaml
+          ! grep -q "kind: Role" /tmp/rendered-default.yaml
+          grep -q "kind: Role" /tmp/rendered-rbac.yaml
+          grep -q "kind: RoleBinding" /tmp/rendered-rbac.yaml
+          grep -q "automountServiceAccountToken: true" /tmp/rendered-rbac.yaml
           ! grep -q "kind: DestinationRule" /tmp/rendered-default.yaml
           ! grep -q "kind: Route" /tmp/rendered-default.yaml
           grep -q "kind: DestinationRule" /tmp/rendered-dr.yaml
