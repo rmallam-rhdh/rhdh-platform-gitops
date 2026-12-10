@@ -6,10 +6,6 @@ name: ""
 appId: "APP-1000"
 ownerGroup: "group:default/developers"
 namespace: "demo-dev"
-# Optional explicit environment tier ("edev", "nprd", "prd") used to build
-# `<namespacePrefix>-<environment>` when `mesh.gateway.namespace` is empty and
-# `.Release.Namespace` does not carry a `-(edev|dev|nprd|uat|sit|prd|prod)` suffix.
-environment: ""
 
 replicaCount: 1
 
@@ -56,14 +52,10 @@ mesh:
   # Shared team/domain hostname terminated on the central shared Istio Gateway
   # (defaults to `<namespace>.<clusterBaseDomain>` when empty).
   host: ""
-  # Reference to the EXISTING Istio Gateway (never created by this chart).
-  # Leave `namespace: ""` to auto-resolve `<namespacePrefix>-<tier>` from `.Release.Namespace`
-  # (`idp-shared-gateway-edev`, `idp-shared-gateway-nprd`, or `idp-shared-gateway-prd`).
-  # Teams NOT using the shared gateway set their own `name` and `namespace` explicitly.
+  # Reference to the EXISTING platform-managed shared Istio Gateway (never created here).
   gateway:
     name: shared-gw
-    namespacePrefix: idp-shared-gateway
-    namespace: ""
+    namespace: gw-ingress
     sectionName: ""
   httpRoute:
     enabled: true

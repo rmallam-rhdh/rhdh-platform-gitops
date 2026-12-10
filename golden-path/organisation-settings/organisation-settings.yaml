@@ -32,7 +32,7 @@ spec:
   ciPipelinesFilePath: cipipelines.groovy
   # Shared Istio Gateway & TLS Issuer
   sharedGatewayName: shared-gw
-  sharedGatewayNamespace: idp-shared-gateway
+  sharedGatewayNamespace: gw-ingress
   venafiIssuerName: simulated-venafi-issuer
   # Build & Governance Defaults
   timezone: UTC
@@ -40,4 +40,4 @@ spec:
   servicenowAnnotation: servicenow.com/entity-id
   # Common Helm Chart Repository (JFrog Artifactory)
   helmRepoUrl: https://artifactory.example.com/artifactory/helm-local
-  commonChartVersion: "1.6.0"
+  commonChartVersion: "1.5.0"

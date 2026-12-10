@@ -37,36 +37,6 @@ backstage.io/kubernetes-id: {{ include "app.name" . }}
 {{- default "waypoint" ((.Values.mesh).waypoint).name }}
 {{- end }}
 
-{{- define "app.gatewayTier" -}}
-{{- if .Values.environment -}}
-{{- .Values.environment | toString | trim -}}
-{{- else if regexMatch "-(edev|dev)$" .Release.Namespace -}}
-edev
-{{- else if regexMatch "-(nprd|uat|sit)$" .Release.Namespace -}}
-nprd
-{{- else if regexMatch "-(prd|prod)$" .Release.Namespace -}}
-prd
-{{- end -}}
-{{- end }}
-
-{{- define "app.gatewayNamespace" -}}
-{{- if ((.Values.mesh).gateway).namespace -}}
-{{- .Values.mesh.gateway.namespace | toString | trim -}}
-{{- else -}}
-{{- $prefix := default "idp-shared-gateway" ((.Values.mesh).gateway).namespacePrefix | toString | trim -}}
-{{- $tier := include "app.gatewayTier" . -}}
-{{- if $tier -}}
-{{- printf "%s-%s" $prefix $tier -}}
-{{- else -}}
-{{- $prefix -}}
-{{- end -}}
-{{- end -}}
-{{- end }}
-
-{{- define "app.gatewayName" -}}
-{{- default "shared-gw" ((.Values.mesh).gateway).name | toString | trim -}}
-{{- end }}
-
 {{- define "app.gatewayRef" -}}
-{{- printf "%s/%s" (include "app.gatewayNamespace" .) (include "app.gatewayName" .) }}
+{{- printf "%s/%s" .Values.mesh.gateway.namespace .Values.mesh.gateway.name }}
 {{- end }}

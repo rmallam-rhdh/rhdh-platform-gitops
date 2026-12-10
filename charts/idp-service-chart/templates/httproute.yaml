@@ -5,8 +5,7 @@
 {{- $reqTimeout := default "30s" (((.Values.mesh).httpRoute).requestTimeout) }}
 {{- $healthTimeout := default "5s" (((.Values.mesh).httpRoute).healthTimeout) }}
 # App-namespace HTTPRoute attaching via parentRefs to the existing platform-managed
-# shared Istio Gateway (auto-resolved via app.gatewayNamespace / app.gatewayName, or
-# overridden via mesh.gateway.namespace / mesh.gateway.name). Never creates a Gateway.
+# shared Istio Gateway in `mesh.gateway.namespace`. Never creates a Gateway resource.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -17,11 +16,11 @@ metadata:
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   parentRefs:
-    - name: {{ include "app.gatewayName" . }}
-      namespace: {{ include "app.gatewayNamespace" . }}
+    - name: {{ .Values.mesh.gateway.name }}
+      namespace: {{ .Values.mesh.gateway.namespace }}
       group: gateway.networking.k8s.io
       kind: Gateway
-      {{- if ((.Values.mesh).gateway).sectionName }}
+      {{- if .Values.mesh.gateway.sectionName }}
       sectionName: {{ .Values.mesh.gateway.sectionName }}
       {{- end }}
   hostnames:

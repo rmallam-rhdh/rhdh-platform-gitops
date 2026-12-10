@@ -91,12 +91,9 @@ idp-service-chart:
     enabled: true
     dataplane: ambient
     denyAll: true
-    # Shared Gateway namespace (`idp-shared-gateway-edev` / `-nprd` / `-prd`) and
-    # name (`shared-gw`) are auto-resolved by idp-service-chart helpers from the
-    # target namespace. Uncomment ONLY if using a custom non-shared team gateway:
-    # gateway:
-    #   name: custom-team-gw
-    #   namespace: custom-team-gw-ns
+    gateway:
+      name: ${{ values.sharedGatewayName | default("shared-gw") | dump }}
+      namespace: ${{ values.sharedGatewayNamespace | default("gw-ingress") | dump }}
     httpRoute:
       enabled: true
       host: ${{ values.teamIngressHost | default(values.targetNamespace + "." + values.clusterBaseDomain) | dump }}

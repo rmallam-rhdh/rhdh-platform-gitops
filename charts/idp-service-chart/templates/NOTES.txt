@@ -2,9 +2,9 @@
 Topology label: backstage.io/kubernetes-id={{ include "app.name" . }}
 {{- if .Values.mesh.enabled }}
 
-North-south: Existing Istio Gateway ({{ include "app.gatewayRef" . }}) → App-Namespace HTTPRoute → App Pod (HBONE STRICT mTLS)
+North-south: Existing Shared Istio Gateway ({{ .Values.mesh.gateway.namespace }}/{{ .Values.mesh.gateway.name }}) → App-Namespace HTTPRoute → App Pod (HBONE STRICT mTLS)
   URL:            https://{{ include "app.meshHost" . }}{{ default "/" (((.Values.mesh).httpRoute).pathPrefix) }}
-  Target Gateway: {{ include "app.gatewayRef" . }} (referenced only — never created by this chart)
+  Shared Gateway: {{ .Values.mesh.gateway.namespace }}/{{ .Values.mesh.gateway.name }} (referenced only — managed centrally by Platform Team)
   {{- if (((.Values.tls).certificate).enabled) }}
   Team Cert:      {{ .Release.Namespace }}/{{ include "app.tlsSecretName" . }} (shared via ReferenceGrant {{ default "allow-shared-gw-tls" .Values.tls.referenceGrant.name }})
   {{- end }}

@@ -322,7 +322,7 @@ Because Helm merges `idp-service-chart/values.yaml` defaults before validating `
 | **`image.tag`** | **Yes** | `"latest"` | Container image tag (`minLength: 1`). |
 | **`service.port`** | **Yes (if not `8080`)** | `8080` (`1..65535`) | Container + `Service` HTTP port. |
 | **`service.healthCheckPath`** | Optional | `"/health"` (`^/.*`) | HTTP readiness/liveness probe and `HTTPRoute` health path (e.g. `"/q/health"` for Quarkus). |
-| **`mesh.gateway.name` / `namespace`** | Optional (Auto-resolved via `_helpers.tpl`) | `shared-gw` / `idp-shared-gateway-<edev\|nprd\|prd>` | Auto-derives `idp-shared-gateway-edev` (`*-edev`/`*-dev`), `idp-shared-gateway-nprd` (`*-nprd`/`*-uat`/`*-sit`), or `idp-shared-gateway-prd` (`*-prd`/`*-prod`) from `.Release.Namespace` (or `environment`). Teams NOT using the shared gateway set `mesh.gateway.name` and `mesh.gateway.namespace` explicitly. |
+| **`mesh.gateway.name` / `namespace`** | Optional (Platform default) | `shared-gw` / `gw-ingress` | Existing shared Istio Gateway referenced by `HTTPRoute` `parentRefs`. |
 | **`mesh.httpRoute.host`** | **Yes** | `<ns>.<clusterBaseDomain>` | Team/environment ingress FQDN attached to the shared Gateway. |
 | **`mesh.httpRoute.pathPrefix`** | **Yes (for shared host)** | `"/"` (`^/.*`) | URL path prefix for this service (e.g. `"/orders"` with `rewritePrefix: "/"`). |
 | **`tls.certificate.enabled`** | **Yes (`true` on 1st app, `false` on siblings)** | `true` | Creates team Venafi `Certificate` + `ReferenceGrant` (`false` when sharing an existing namespace cert). |
