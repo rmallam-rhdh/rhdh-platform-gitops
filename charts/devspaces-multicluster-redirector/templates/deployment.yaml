@@ -112,6 +112,12 @@ spec:
                 -openshift-service-account={{ include "mcr.serviceAccountName" . }} \
                 -client-id=system:serviceaccount:${NAMESPACE}:{{ include "mcr.serviceAccountName" . }} \
                 -client-secret-file=/var/run/secrets/kubernetes.io/serviceaccount/token \
+                {{- if ((.Values.oauthProxy).redirectUrl) }}
+                -redirect-url={{ .Values.oauthProxy.redirectUrl }} \
+                {{- end }}
+                {{- if ((.Values.oauthProxy).cookieDomain) }}
+                -cookie-domain={{ .Values.oauthProxy.cookieDomain }} \
+                {{- end }}
                 -cookie-secret-file=/etc/proxy/secrets/{{ include "mcr.sessionSecretKey" . }}
           readinessProbe:
             httpGet:

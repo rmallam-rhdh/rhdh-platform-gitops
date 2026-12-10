@@ -4,7 +4,7 @@ description: >
   Helm wrapper for Red Hat OpenShift Dev Spaces Multicluster Redirector
   (Quarkus + OAuth Proxy). Routes users to a CheCluster URL by OpenShift group.
 type: application
-version: 0.1.0
+version: 0.2.0
 appVersion: "3.31"
 keywords:
   - devspaces

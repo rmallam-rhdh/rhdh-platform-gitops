@@ -88,6 +88,12 @@ https://{{ (.Values.venafi).hostname }}/oauth/callback
 {{- $gslb -}}
 {{- end -}}
 
+{{- define "mcr.optionalGslbHostname" -}}
+{{- if ne (include "mcr.environmentName" .) "edev" -}}
+{{- ((.Values.route).gslbHost | default (.Values.venafi).gslbHostname | default (.Values.venafi).gslbhostname | default .Values.gslbHostname | default .Values.gslbhostname | default "") | toString | trim -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "mcr.certificateName" -}}
 {{- $override := ((.Values.venafi).certificateName | default "") | toString | trim -}}
 {{- default (printf "%s-cert" (include "mcr.fullname" .)) $override | trunc 63 | trimSuffix "-" -}}

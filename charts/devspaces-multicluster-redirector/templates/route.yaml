@@ -1,3 +1,8 @@
+{{- $gslbHost := include "mcr.optionalGslbHostname" . -}}
+{{- $gslbRouteEnabled := true -}}
+{{- if hasKey (.Values.route | default dict) "gslbRouteEnabled" -}}
+{{- $gslbRouteEnabled = (.Values.route).gslbRouteEnabled -}}
+{{- end -}}
 apiVersion: route.openshift.io/v1
 kind: Route
 metadata:
@@ -36,3 +41,40 @@ spec:
       name: {{ ((.Values.route).tls).externalCertificateSecretName }}
     {{- end }}
   wildcardPolicy: None
+{{- if and $gslbHost $gslbRouteEnabled }}
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: {{ printf "%s-gslb" (include "mcr.fullname" .) | trunc 63 | trimSuffix "-" }}
+  namespace: {{ include "mcr.namespace" . }}
+  labels:
+    {{- include "mcr.labels" . | nindent 4 }}
+    {{- with .Values.routeLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+    {{- with .Values.routeAnnotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  host: {{ $gslbHost | quote }}
+  to:
+    kind: Service
+    name: {{ include "mcr.fullname" . }}
+    weight: 100
+  port:
+    targetPort: https
+  tls:
+    termination: {{ ((.Values.route).tls).termination | default "edge" }}
+    insecureEdgeTerminationPolicy: {{ ((.Values.route).tls).insecureEdgeTerminationPolicy | default "Redirect" }}
+    {{- if eq (include "mcr.venafiAttachToRoute" .) "true" }}
+    externalCertificate:
+      name: {{ include "mcr.tlsCertificateSecretName" . }}
+    {{- else if ((.Values.route).tls).externalCertificateSecretName }}
+    externalCertificate:
+      name: {{ ((.Values.route).tls).externalCertificateSecretName }}
+    {{- end }}
+  wildcardPolicy: None
+{{- end }}

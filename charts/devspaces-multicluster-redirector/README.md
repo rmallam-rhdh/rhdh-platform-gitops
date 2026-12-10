@@ -14,13 +14,13 @@ Every resource and Secret name is derived automatically from `.Release.Name` (fo
 |---|---|---|
 | Deployment | `<release>` | Quarkus redirector (`/hello` HTTP probes) + oauth-proxy (`/oauth/healthz` HTTP probes) with `restricted-v2` securityContext and anti-affinity |
 | PodDisruptionBudget | `<release>` | Keeps at least `pdb.minAvailable` (default `1`) pod available when `replicas > 1` |
-| Service + Route (edge TLS) | `<release>` | Public entry (automatically mounts `<release>-tls` via `externalCertificate` when `venafi.enabled=true`) |
+| Service + Routes (edge TLS) | `<release>` (+ `<release>-gslb` in `nprd`/`prd`) | Cluster + GSLB OpenShift Routes (both mount `<release>-tls` via `externalCertificate` when `venafi.enabled=true`) |
 | ConfigMap | `<release>-group-mapping` | `group-mapping.json` at `/etc/config` |
 | Session Secret | `<release>-session-secret` | Auto-generated random 32-character OAuth cookie encryption secret (`lookup` + `helm.sh/resource-policy: keep` — zero secret config in Git) |
 | Issuer | `<release>-issuer` | Namespace-scoped `cert-manager.io/v1` Venafi TPP `Issuer` (`venafi.enabled`, referencing `<release>-venafi-credentials`) |
 | Certificate + TLS Secret | `<release>-cert` → `<release>-tls` | `cert-manager.io/v1` `Certificate` (Venafi `custom-fields`, cluster + GSLB SANs, X.509 `subject`) |
 | Role + RoleBinding | `<release>-router-tls` | Grants `openshift-ingress/router` read/watch access on `<release>-tls` for automatic renewal reload |
-| ServiceAccount | `<release>` | OAuth client + redirect URI / Route reference |
+| ServiceAccount | `<release>` | OAuth client registering **both** cluster Route (`oauth-redirectreference.primary`) and GSLB callback (`oauth-redirecturi.gslb`) |
 | NetworkPolicy | `<release>` | Ingress 8443 (optional) |
 
 Cluster-scoped RBAC is **not** in the chart. Apply once as cluster-admin:
@@ -103,6 +103,21 @@ kubernetesClient:
   connectionTimeoutMs: 30000
   javaToolOptions: "--add-opens=java.base/java.nio=ALL-UNNAMED -Dio.netty.tryReflectionSetAccessible=true -Dio.netty.noPreferDirect=true -Dio.netty.maxDirectMemory=268435456"
 ```
+
+## GSLB / GTM + Direct Cluster URL OAuth Support
+
+When `environmentName != "edev"` and `venafi.gslbHostname` (or `route.gslbHost`) is set, the chart automatically configures OpenShift OAuth and Ingress so **both** the GSLB URL (`https://devspaces-redirector.example.com`) and the direct cluster URL (`https://devspaces-redirector.apps.dc1.example.com`) work simultaneously:
+
+1. **Dual `ServiceAccount` OAuth Redirect Annotations (`templates/serviceaccount.yaml`):**
+   - `serviceaccounts.openshift.io/oauth-redirectreference.primary` → allows `/oauth/callback` on the cluster `Route/<release>`.
+   - `serviceaccounts.openshift.io/oauth-redirecturi.gslb: "https://<gslbHostname>/oauth/callback"` → allows `/oauth/callback` on the GSLB hostname (no need to set `route.oauthRedirectReference: false`).
+   - Any explicit `route.oauthCallbackUrl` or `route.extraOAuthRedirectUris` entries are also appended as independent `oauth-redirecturi.*` annotations.
+2. **Dedicated GSLB OpenShift `Route` (`<release>-gslb` in `templates/route.yaml`):**
+   - Renders `Route/<release>-gslb` with `spec.host: <gslbHostname>` sharing the multi-SAN `<release>-tls` `externalCertificate`, so OpenShift's HAProxy Ingress Router accepts `Host: <gslbHostname>` directly on `/` and `/oauth/callback`.
+3. **External Reverse Proxy / F5 `Host` Header Rewriting (`oauthProxy.redirectUrl`):**
+   - Leave `oauthProxy.redirectUrl: ""` (default) for DNS-based GSLB (`oauth-proxy` derives `redirect_uri` dynamically from `req.Host`).
+   - Set `oauthProxy.redirectUrl: "https://<gslbHostname>/oauth/callback"` **only** if an external load balancer rewrites the HTTP `Host` header to the cluster hostname.
+4. **GSLB Pool Requirement:** Configure GSLB in **Active/Passive failover** (or source-IP sticky) mode so `/` and `/oauth/callback` hit the same OpenShift cluster that issued the OAuth authorization `code` and CSRF cookie.
 
 ## Deploy
 

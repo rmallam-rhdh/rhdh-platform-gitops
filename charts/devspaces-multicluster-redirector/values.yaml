@@ -21,6 +21,12 @@ image:
 oauthProxy:
   image: registry.redhat.io/openshift4/ose-oauth-proxy-rhel9@sha256:4da6381f4f79de6a6024554aa99129e9b79b7ad7fdde0b0bebbcb87421a97d7c
   pullPolicy: IfNotPresent
+  # Leave empty ("") for DNS-based GSLB so oauth-proxy derives redirect_uri dynamically
+  # from req.Host (allowing BOTH the GSLB URL and the DC cluster URL to work simultaneously).
+  # Set to "https://<gslb-hostname>/oauth/callback" ONLY if an external reverse proxy / F5
+  # rewrites the incoming Host header to the cluster hostname while browsers use the GSLB URL.
+  redirectUrl: ""
+  cookieDomain: ""
 
 replicas: 2
 
@@ -71,9 +77,16 @@ environmentName: edev
 route:
   # Empty host → OpenShift assigns <release>-<ns>.apps.<cluster> (or falls back to venafi.hostname when venafi.enabled=true).
   host: ""
-  # Used for SA oauth-redirecturi when oauthRedirectReference is false.
+  # Optional explicit GSLB hostname (defaults automatically to venafi.gslbHostname when environmentName != "edev").
+  gslbHost: ""
+  # Creates a second OpenShift Route (<release>-gslb) for the GSLB hostname sharing <release>-tls
+  # so OpenShift HAProxy Ingress Router accepts `Host: <gslbHostname>` directly on / and /oauth/callback.
+  gslbRouteEnabled: true
+  # Additional explicit callback URL registered on ServiceAccount even when oauthRedirectReference=true.
   oauthCallbackUrl: ""
-  # Prefer Route reference annotation (GitOps-friendly). Set false to use oauthCallbackUrl.
+  # Additional allowed OAuth callback URLs (rendered as serviceaccounts.openshift.io/oauth-redirecturi.extra-<N>).
+  extraOAuthRedirectUris: []
+  # Prefer Route reference annotation for the primary cluster Route.
   oauthRedirectReference: true
   tls:
     termination: edge

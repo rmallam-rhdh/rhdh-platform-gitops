@@ -61,6 +61,9 @@ for pat in \
   "mountPath: /etc/config" \
   "termination: edge" \
   "oauth-redirectreference.primary" \
+  "serviceaccounts.openshift.io/oauth-redirecturi.gslb: \"https://devspaces-redirector.example.com/oauth/callback\"" \
+  "name: devspaces-multicluster-redirector-gslb" \
+  "host: \"devspaces-redirector.example.com\"" \
   "targetPort: 8443" \
   "name: KUBERNETES_REQUEST_TIMEOUT" \
   "value: \"60000\"" \
@@ -317,6 +320,25 @@ do
   grep -Fq -- "$pat" "$MIN_VENAFI" || { echo "FAIL release-derived render missing: $pat"; fail=1; }
 done
 rm -f "$MIN_VENAFI" "$MIN_VALS"
+
+# Verify route.oauthCallbackUrl + oauthProxy.redirectUrl + extraOAuthRedirectUris work WITH oauthRedirectReference=true:
+DUAL_OUT="$(mktemp)"
+helm template mcr "$CHART" \
+  -f "$CHART/values.yaml" \
+  --set route.oauthRedirectReference=true \
+  --set "route.oauthCallbackUrl=https://custom-gslb.example.com/oauth/callback" \
+  --set "route.extraOAuthRedirectUris[0]=https://dr-gslb.example.com/oauth/callback" \
+  --set "oauthProxy.redirectUrl=https://custom-gslb.example.com/oauth/callback" \
+  --namespace devspaces-redirector >"$DUAL_OUT"
+for pat in \
+  "serviceaccounts.openshift.io/oauth-redirectreference.primary:" \
+  'serviceaccounts.openshift.io/oauth-redirecturi.callback: "https://custom-gslb.example.com/oauth/callback"' \
+  'serviceaccounts.openshift.io/oauth-redirecturi.extra-0: "https://dr-gslb.example.com/oauth/callback"' \
+  "-redirect-url=https://custom-gslb.example.com/oauth/callback"
+do
+  grep -Fq -- "$pat" "$DUAL_OUT" || { echo "FAIL dual OAuth GSLB check missing: $pat"; fail=1; }
+done
+rm -f "$DUAL_OUT"
 
 if [[ "$fail" -ne 0 ]]; then
   echo "FAIL chart tests"
