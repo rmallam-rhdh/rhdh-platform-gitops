@@ -115,6 +115,15 @@ idp-service-chart:
       enabled: false
       create: false
       name: "waypoint"
+    # Opt-in DestinationRule (disabled by default in Ambient-only mesh; ztunnel handles HBONE mTLS).
+    # Enable ONLY when circuit breaking, outlier pod ejection, or sticky sessions are required
+    # at the Shared Gateway or Waypoint:
+    destinationRule:
+      enabled: false
+      connectionPool:
+        tcp:
+          maxConnections: 1024
+          connectTimeout: 5s
 
   resources:
     requests:

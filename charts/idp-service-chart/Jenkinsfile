@@ -39,7 +39,12 @@ pipeline {
           # Render default values + smoke values (verifies extraObjects tpl rendering)
           helm template default-smoke . --namespace smoke-ns > /tmp/rendered-default.yaml
           helm template full-smoke . --namespace payments-app -f ci/smoke-values.yaml > /tmp/rendered-full.yaml
+          helm template dr-smoke . --namespace payments-app -f ci/smoke-values.yaml --set mesh.destinationRule.enabled=true > /tmp/rendered-dr.yaml
 
+          ! grep -q "kind: DestinationRule" /tmp/rendered-default.yaml
+          grep -q "kind: DestinationRule" /tmp/rendered-dr.yaml
+          grep -q "connectTimeout: 5s" /tmp/rendered-dr.yaml
+          ! grep -q "ISTIO_MUTUAL" /tmp/rendered-dr.yaml
           grep -q "kind: Deployment" /tmp/rendered-full.yaml
           grep -q "kind: HTTPRoute" /tmp/rendered-full.yaml
           grep -q "kind: HorizontalPodAutoscaler" /tmp/rendered-full.yaml

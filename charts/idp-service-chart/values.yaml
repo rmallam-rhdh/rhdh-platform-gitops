@@ -55,6 +55,7 @@ tls:
 
 mesh:
   enabled: true
+  # Platform mesh is 100% Istio Ambient (sidecar mode is disabled and disallowed by schema).
   dataplane: ambient
   denyAll: true
   # Shared team/domain hostname terminated on the central shared Istio Gateway
@@ -86,6 +87,24 @@ mesh:
     enabled: false
     create: false
     name: waypoint
+  # Opt-in DestinationRule (disabled by default in Ambient mode):
+  # - ztunnel handles HBONE STRICT mTLS automatically (no `tls.mode: ISTIO_MUTUAL` is ever rendered).
+  # - Enable ONLY when a service explicitly needs Gateway/Waypoint circuit breaking,
+  #   outlier pod ejection, or custom L7 load balancing (e.g. LEAST_REQUEST / sticky sessions).
+  destinationRule:
+    enabled: false
+    connectionPool:
+      tcp:
+        maxConnections: 1024
+        connectTimeout: 5s
+      http: {}
+    outlierDetection:
+      enabled: true
+      consecutive5xxErrors: 5
+      interval: 10s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 50
+    loadBalancer: {}
 
 resources:
   requests:

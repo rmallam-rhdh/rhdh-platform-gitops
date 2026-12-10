@@ -15,16 +15,12 @@ spec:
     metadata:
       labels:
         {{- include "app.labels" . | nindent 8 }}
-        {{- if and .Values.mesh.enabled (eq .Values.mesh.dataplane "ambient") }}
+        {{- if .Values.mesh.enabled }}
         istio.io/dataplane-mode: ambient
         {{- end }}
       {{- if .Values.mesh.enabled }}
       annotations:
-        {{- if eq .Values.mesh.dataplane "sidecar" }}
-        sidecar.istio.io/inject: "true"
-        {{- else }}
         sidecar.istio.io/inject: "false"
-        {{- end }}
       {{- end }}
     spec:
       serviceAccountName: {{ include "app.name" . }}

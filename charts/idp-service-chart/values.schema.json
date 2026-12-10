@@ -288,9 +288,9 @@
         },
         "dataplane": {
           "type": "string",
+          "description": "Ambient-only mesh dataplane mode (`sidecar` is intentionally disallowed).",
           "enum": [
-            "ambient",
-            "sidecar"
+            "ambient"
           ],
           "default": "ambient"
         },
@@ -383,6 +383,77 @@
               "description": "Shared namespace Waypoint name (defaults to `waypoint`).",
               "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
               "default": "waypoint"
+            }
+          }
+        },
+        "destinationRule": {
+          "type": "object",
+          "description": "Opt-in DestinationRule enforced by Shared Ingress Gateway and Waypoint Envoy proxies (disabled by default in Ambient mode; never sets tls.mode: ISTIO_MUTUAL).",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "connectionPool": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tcp": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "maxConnections": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "default": 1024
+                    },
+                    "connectTimeout": {
+                      "type": "string",
+                      "pattern": "^[0-9]+(ms|s|m|h)$",
+                      "default": "5s"
+                    }
+                  }
+                },
+                "http": {
+                  "type": "object"
+                }
+              }
+            },
+            "outlierDetection": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "consecutive5xxErrors": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 5
+                },
+                "interval": {
+                  "type": "string",
+                  "pattern": "^[0-9]+(ms|s|m|h)$",
+                  "default": "10s"
+                },
+                "baseEjectionTime": {
+                  "type": "string",
+                  "pattern": "^[0-9]+(ms|s|m|h)$",
+                  "default": "30s"
+                },
+                "maxEjectionPercent": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100,
+                  "default": 50
+                }
+              }
+            },
+            "loadBalancer": {
+              "type": "object",
+              "description": "Optional Istio LoadBalancerSettings (e.g. simple: LEAST_REQUEST or consistentHash)."
             }
           }
         }

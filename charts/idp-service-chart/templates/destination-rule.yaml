@@ -1,4 +1,13 @@
-{{- if .Values.mesh.enabled }}
+{{- $dr := (.Values.mesh).destinationRule | default dict -}}
+{{- if and .Values.mesh.enabled $dr.enabled }}
+{{- $tcp := ($dr.connectionPool).tcp | default dict -}}
+{{- $http := ($dr.connectionPool).http | default dict -}}
+{{- $od := $dr.outlierDetection | default dict -}}
+# Istio Ambient Mode Opt-In DestinationRule:
+# - Enforced by Envoy proxies ONLY (Shared Ingress Gateway for North-South,
+#   and Waypoint proxy if enabled for East-West). Ignored by L4 ztunnel.
+# - Deliberately omits `tls.mode: ISTIO_MUTUAL` (legacy sidecar-only setting;
+#   ztunnel handles HBONE STRICT mTLS automatically in Ambient mode).
 apiVersion: networking.istio.io/v1beta1
 kind: DestinationRule
 metadata:
@@ -10,15 +19,23 @@ metadata:
 spec:
   host: {{ include "app.fqdn" . }}
   trafficPolicy:
-    tls:
-      mode: ISTIO_MUTUAL
     connectionPool:
       tcp:
-        maxConnections: 100
-        connectTimeout: 30ms
+        maxConnections: {{ default 1024 $tcp.maxConnections }}
+        connectTimeout: {{ default "5s" $tcp.connectTimeout }}
+      {{- if $http }}
+      http:
+        {{- toYaml $http | nindent 8 }}
+      {{- end }}
+    {{- if (hasKey $od "enabled" | ternary $od.enabled true) }}
     outlierDetection:
-      consecutive5xxErrors: 5
-      interval: 10s
-      baseEjectionTime: 30s
-      maxEjectionPercent: 50
+      consecutive5xxErrors: {{ default 5 $od.consecutive5xxErrors }}
+      interval: {{ default "10s" $od.interval }}
+      baseEjectionTime: {{ default "30s" $od.baseEjectionTime }}
+      maxEjectionPercent: {{ default 50 $od.maxEjectionPercent }}
+    {{- end }}
+    {{- if $dr.loadBalancer }}
+    loadBalancer:
+      {{- toYaml $dr.loadBalancer | nindent 6 }}
+    {{- end }}
 {{- end }}
