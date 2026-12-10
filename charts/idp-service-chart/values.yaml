@@ -157,6 +157,52 @@ rbac:
   #     kind: ClusterRole
   #     roleName: view
 
+# Additional container environment variables, ConfigMap/Secret envFrom refs, and volumes:
+env: []
+envFrom: []
+extraVolumeMounts: []
+extraVolumes: []
+
+# HashiCorp Vault Secrets Operator (secrets.hashicorp.com/v1beta1):
+# - Syncs Vault KV secrets into app-namespace Kubernetes Secrets via `VaultStaticSecret`,
+#   configures zero-downtime `rolloutRestartTargets` on Deployment rotation, and
+#   automatically injects secrets into the container (`envFrom`, `volume`, or `none`).
+# - VSO authenticates from the operator controller via Kubernetes TokenRequest, so
+#   application Pods still keep `automountServiceAccountToken: false`.
+vault:
+  auth:
+    enabled: false
+    name: ""
+    vaultConnectionRef: ""
+    namespace: ""
+    method: kubernetes
+    mount: kubernetes
+    role: ""
+    serviceAccount: ""
+    audiences: []
+    tokenExpirationSeconds: 600
+  staticSecrets: []
+  # Example:
+  # staticSecrets:
+  #   - name: db-creds
+  #     vaultAuthRef: default        # Required when vault.auth.enabled=false
+  #     namespace: ""                # Optional Vault Enterprise namespace
+  #     mount: kv
+  #     type: kv-v2
+  #     path: payments/edev/orders
+  #     refreshAfter: 5m
+  #     hmacSecretData: true
+  #     rolloutRestart: true
+  #     destination:
+  #       secretName: ""             # Defaults to `<app>-<name>`
+  #       create: true
+  #       overwrite: false
+  #       type: Opaque
+  #       transformation: {}
+  #     injectAs: envFrom            # `envFrom` | `volume` | `none`
+  #     envPrefix: ""                # Optional prefix when injectAs=envFrom
+  #     mountPath: ""                # Required when injectAs=volume (e.g. /etc/secrets/db)
+
 # HorizontalPodAutoscaler (autoscaling/v2).
 # When enabled=true, Deployment.spec.replicas is automatically omitted so
 # Argo CD does not overwrite live HPA replica scaling.

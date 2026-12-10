@@ -863,6 +863,285 @@
         }
       }
     },
+    "env": {
+      "type": "array",
+      "title": "Additional Container Environment Variables",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value": {
+            "type": "string"
+          },
+          "valueFrom": {
+            "type": "object"
+          }
+        },
+        "additionalProperties": false
+      },
+      "default": []
+    },
+    "envFrom": {
+      "type": "array",
+      "title": "Additional Container envFrom Sources (ConfigMap / Secret)",
+      "items": {
+        "type": "object"
+      },
+      "default": []
+    },
+    "extraVolumeMounts": {
+      "type": "array",
+      "title": "Additional Container Volume Mounts",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "mountPath"
+        ]
+      },
+      "default": []
+    },
+    "extraVolumes": {
+      "type": "array",
+      "title": "Additional Pod Volumes",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ]
+      },
+      "default": []
+    },
+    "vault": {
+      "type": "object",
+      "title": "HashiCorp Vault Secrets Operator (VaultAuth & VaultStaticSecret)",
+      "additionalProperties": false,
+      "properties": {
+        "auth": {
+          "type": "object",
+          "additionalProperties": false,
+          "if": {
+            "required": [
+              "enabled"
+            ],
+            "properties": {
+              "enabled": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "role"
+            ],
+            "properties": {
+              "role": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            },
+            "name": {
+              "type": "string",
+              "default": ""
+            },
+            "vaultConnectionRef": {
+              "type": "string",
+              "default": ""
+            },
+            "namespace": {
+              "type": "string",
+              "default": ""
+            },
+            "method": {
+              "type": "string",
+              "enum": [
+                "kubernetes"
+              ],
+              "default": "kubernetes"
+            },
+            "mount": {
+              "type": "string",
+              "minLength": 1,
+              "default": "kubernetes"
+            },
+            "role": {
+              "type": "string",
+              "default": ""
+            },
+            "serviceAccount": {
+              "type": "string",
+              "default": ""
+            },
+            "audiences": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "default": []
+            },
+            "tokenExpirationSeconds": {
+              "type": "integer",
+              "minimum": 60,
+              "default": 600
+            }
+          }
+        },
+        "staticSecrets": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "mount",
+              "path"
+            ],
+            "allOf": [
+              {
+                "if": {
+                  "required": [
+                    "injectAs"
+                  ],
+                  "properties": {
+                    "injectAs": {
+                      "const": "volume"
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "mountPath"
+                  ],
+                  "properties": {
+                    "mountPath": {
+                      "type": "string",
+                      "pattern": "^/.+"
+                    }
+                  }
+                }
+              }
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+              },
+              "resourceName": {
+                "type": "string",
+                "pattern": "^(|[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)$"
+              },
+              "vaultAuthRef": {
+                "type": "string",
+                "default": ""
+              },
+              "namespace": {
+                "type": "string",
+                "default": ""
+              },
+              "mount": {
+                "type": "string",
+                "minLength": 1
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "kv-v2",
+                  "kv-v1"
+                ],
+                "default": "kv-v2"
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "refreshAfter": {
+                "type": "string",
+                "pattern": "^[0-9]+(s|m|h)$",
+                "default": "5m"
+              },
+              "hmacSecretData": {
+                "type": "boolean",
+                "default": true
+              },
+              "rolloutRestart": {
+                "type": "boolean",
+                "default": true
+              },
+              "injectAs": {
+                "type": "string",
+                "enum": [
+                  "envFrom",
+                  "volume",
+                  "none"
+                ],
+                "default": "envFrom"
+              },
+              "envPrefix": {
+                "type": "string",
+                "default": ""
+              },
+              "mountPath": {
+                "type": "string",
+                "default": ""
+              },
+              "destination": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "secretName": {
+                    "type": "string",
+                    "default": ""
+                  },
+                  "create": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "overwrite": {
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "labels": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "annotations": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "transformation": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "autoscaling": {
       "type": "object",
       "title": "HorizontalPodAutoscaler (autoscaling/v2)",

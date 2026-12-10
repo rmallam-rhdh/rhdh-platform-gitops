@@ -154,6 +154,26 @@ idp-service-chart:
     rules: []
     additionalRoleBindings: []
 
+  # HashiCorp Vault Secrets Operator (`VaultStaticSecret` + optional `VaultAuth`):
+  # Syncs Vault KV secrets into K8s Secrets, auto-restarts Deployment on secret rotation,
+  # and injects via `envFrom` (default), `volume` (`mountPath`), or `none` (`env` secretKeyRef).
+  env: []
+  envFrom: []
+  vault:
+    auth:
+      enabled: false
+    staticSecrets: []
+    # Example:
+    # staticSecrets:
+    #   - name: db-creds
+    #     vaultAuthRef: default
+    #     mount: kv
+    #     type: kv-v2
+    #     path: payments/edev/${{ values.appName }}
+    #     refreshAfter: 5m
+    #     rolloutRestart: true
+    #     injectAs: envFrom
+
   # ----------------------------------------------------------------------------
   # Autoscaling (HPA) & PodDisruptionBudget (PDB)
   # Disabled in base/EDEV (single replica); enabled in values-nprd.yaml & values-prd.yaml.

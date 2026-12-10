@@ -1,3 +1,14 @@
+{{- $vaultSecrets := (((.Values.vault).staticSecrets) | default list) -}}
+{{- $vaultEnvSecrets := list -}}
+{{- $vaultVolumeSecrets := list -}}
+{{- range $item := $vaultSecrets -}}
+  {{- $injectAs := default "envFrom" $item.injectAs -}}
+  {{- if eq $injectAs "envFrom" -}}
+    {{- $vaultEnvSecrets = append $vaultEnvSecrets $item -}}
+  {{- else if eq $injectAs "volume" -}}
+    {{- $vaultVolumeSecrets = append $vaultVolumeSecrets $item -}}
+  {{- end -}}
+{{- end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -43,6 +54,33 @@ spec:
               value: {{ .Values.service.port | quote }}
             - name: APP_ID
               value: {{ .Values.appId | default "APP-1000" | quote }}
+            {{- with .Values.env }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- if or (gt (len $vaultEnvSecrets) 0) (gt (len (.Values.envFrom | default list)) 0) }}
+          envFrom:
+            {{- range $item := $vaultEnvSecrets }}
+            - secretRef:
+                name: {{ include "app.vaultSecretDestName" (dict "root" $ "item" $item) }}
+              {{- if $item.envPrefix }}
+              prefix: {{ $item.envPrefix | quote }}
+              {{- end }}
+            {{- end }}
+            {{- with .Values.envFrom }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- end }}
+          {{- if or (gt (len $vaultVolumeSecrets) 0) (gt (len (.Values.extraVolumeMounts | default list)) 0) }}
+          volumeMounts:
+            {{- range $item := $vaultVolumeSecrets }}
+            - name: {{ printf "vault-%s" $item.name | trunc 63 | trimSuffix "-" }}
+              mountPath: {{ $item.mountPath }}
+              readOnly: true
+            {{- end }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- end }}
           livenessProbe:
             httpGet:
               path: {{ .Values.service.healthCheckPath | default "/health" }}
@@ -57,3 +95,14 @@ spec:
             periodSeconds: 5
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+      {{- if or (gt (len $vaultVolumeSecrets) 0) (gt (len (.Values.extraVolumes | default list)) 0) }}
+      volumes:
+        {{- range $item := $vaultVolumeSecrets }}
+        - name: {{ printf "vault-%s" $item.name | trunc 63 | trimSuffix "-" }}
+          secret:
+            secretName: {{ include "app.vaultSecretDestName" (dict "root" $ "item" $item) }}
+        {{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}

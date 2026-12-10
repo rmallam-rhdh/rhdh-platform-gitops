@@ -42,14 +42,19 @@ pipeline {
           helm template dr-smoke . --namespace payments-app -f ci/smoke-values.yaml --set mesh.destinationRule.enabled=true > /tmp/rendered-dr.yaml
           helm template nonmesh-smoke . --namespace legacy-app --set mesh.enabled=false --set useIdpSharedGateway=false --set route.enabled=true --set route.host=legacy-app.apps.example.com > /tmp/rendered-nonmesh.yaml
           helm template rbac-smoke . --namespace payments-app -f ci/smoke-values.yaml --set rbac.enabled=true --set 'rbac.rules[0].apiGroups[0]=' --set 'rbac.rules[0].resources[0]=configmaps' --set 'rbac.rules[0].verbs[0]=get' > /tmp/rendered-rbac.yaml
+          helm template vault-smoke . --namespace payments-app -f ci/smoke-values.yaml --set 'vault.staticSecrets[0].name=db-creds' --set 'vault.staticSecrets[0].vaultAuthRef=default' --set 'vault.staticSecrets[0].mount=kv' --set 'vault.staticSecrets[0].path=payments/edev/orders' > /tmp/rendered-vault.yaml
 
           grep -q "ephemeral-storage: 256Mi" /tmp/rendered-default.yaml
           grep -q "ephemeral-storage: 1Gi" /tmp/rendered-default.yaml
           grep -q "automountServiceAccountToken: false" /tmp/rendered-default.yaml
           ! grep -q "kind: Role" /tmp/rendered-default.yaml
+          ! grep -q "kind: VaultStaticSecret" /tmp/rendered-default.yaml
           grep -q "kind: Role" /tmp/rendered-rbac.yaml
           grep -q "kind: RoleBinding" /tmp/rendered-rbac.yaml
           grep -q "automountServiceAccountToken: true" /tmp/rendered-rbac.yaml
+          grep -q "kind: VaultStaticSecret" /tmp/rendered-vault.yaml
+          grep -q "secretRef:" /tmp/rendered-vault.yaml
+          grep -q "automountServiceAccountToken: false" /tmp/rendered-vault.yaml
           ! grep -q "kind: DestinationRule" /tmp/rendered-default.yaml
           ! grep -q "kind: Route" /tmp/rendered-default.yaml
           grep -q "kind: DestinationRule" /tmp/rendered-dr.yaml

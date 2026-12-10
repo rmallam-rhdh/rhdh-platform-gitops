@@ -85,3 +85,17 @@ true
 false
 {{- end -}}
 {{- end }}
+
+{{- define "app.vaultAuthName" -}}
+{{- $auth := ((.Values.vault).auth) | default dict -}}
+{{- default (printf "%s-vault-auth" (include "app.name" .)) $auth.name | trunc 63 | trimSuffix "-" -}}
+{{- end }}
+
+{{- define "app.vaultSecretDestName" -}}
+{{- $dest := (.item.destination | default dict) -}}
+{{- if $dest.secretName -}}
+{{- $dest.secretName -}}
+{{- else -}}
+{{- printf "%s-%s" (include "app.name" .root) .item.name | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end }}
