@@ -7,6 +7,14 @@ appId: "APP-1000"
 ownerGroup: "group:default/developers"
 namespace: "demo-dev"
 
+# Gateway selection (zero guesswork):
+# - When `useIdpSharedGateway: true` (default), target gateway namespace is set
+#   deterministically to `idp-shared-gateway-<environment>` (requires `environment`).
+# - When `useIdpSharedGateway: false`, you MUST supply explicit `mesh.gateway.namespace`
+#   and `mesh.gateway.name`.
+useIdpSharedGateway: true
+environment: "edev"
+
 replicaCount: 1
 
 image:
@@ -52,10 +60,12 @@ mesh:
   # Shared team/domain hostname terminated on the central shared Istio Gateway
   # (defaults to `<namespace>.<clusterBaseDomain>` when empty).
   host: ""
-  # Reference to the EXISTING platform-managed shared Istio Gateway (never created here).
+  # Reference to the EXISTING Istio Gateway (never created here).
+  # - When `useIdpSharedGateway: true`, gateway namespace resolves to `idp-shared-gateway-<environment>`.
+  # - When `useIdpSharedGateway: false`, set `name` and `namespace` explicitly below.
   gateway:
     name: shared-gw
-    namespace: gw-ingress
+    namespace: ""
     sectionName: ""
   httpRoute:
     enabled: true

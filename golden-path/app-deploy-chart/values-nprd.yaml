@@ -1,5 +1,6 @@
 # NPRD environment overrides (pass `-f values.yaml -f values-nprd.yaml`)
 idp-service-chart:
+  environment: "nprd"
   autoscaling:
     enabled: true
     minReplicas: 2

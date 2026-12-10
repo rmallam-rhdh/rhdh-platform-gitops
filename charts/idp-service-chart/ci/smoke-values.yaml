@@ -4,6 +4,8 @@ name: orders-service
 appId: "APP-1042"
 ownerGroup: "group:default/team-payments"
 namespace: payments-app
+useIdpSharedGateway: true
+environment: nprd
 replicaCount: 2
 
 image:
@@ -20,9 +22,6 @@ mesh:
   enabled: true
   dataplane: ambient
   denyAll: true
-  gateway:
-    name: shared-gw
-    namespace: gw-ingress
   httpRoute:
     enabled: true
     host: payments-app.apps.example.com

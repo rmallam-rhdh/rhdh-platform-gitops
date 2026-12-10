@@ -37,6 +37,42 @@ backstage.io/kubernetes-id: {{ include "app.name" . }}
 {{- default "waypoint" ((.Values.mesh).waypoint).name }}
 {{- end }}
 
+{{- define "app.gatewayNamespace" -}}
+{{- $useShared := true -}}
+{{- if hasKey .Values "useIdpSharedGateway" -}}
+{{- $useShared = .Values.useIdpSharedGateway -}}
+{{- end -}}
+{{- if $useShared -}}
+{{- $env := (.Values.environment | default "") | toString | trim -}}
+{{- if not $env -}}
+{{- fail "useIdpSharedGateway=true requires 'environment' (e.g. edev, nprd, prd) to build idp-shared-gateway-<environment>" -}}
+{{- end -}}
+{{- printf "idp-shared-gateway-%s" $env -}}
+{{- else -}}
+{{- $customNs := (((.Values.mesh).gateway).namespace | default "") | toString | trim -}}
+{{- if not $customNs -}}
+{{- fail "useIdpSharedGateway=false requires explicit 'mesh.gateway.namespace'" -}}
+{{- end -}}
+{{- $customNs -}}
+{{- end -}}
+{{- end }}
+
+{{- define "app.gatewayName" -}}
+{{- $useShared := true -}}
+{{- if hasKey .Values "useIdpSharedGateway" -}}
+{{- $useShared = .Values.useIdpSharedGateway -}}
+{{- end -}}
+{{- if $useShared -}}
+{{- default "shared-gw" ((.Values.mesh).gateway).name | toString | trim -}}
+{{- else -}}
+{{- $customName := (((.Values.mesh).gateway).name | default "") | toString | trim -}}
+{{- if not $customName -}}
+{{- fail "useIdpSharedGateway=false requires explicit 'mesh.gateway.name'" -}}
+{{- end -}}
+{{- $customName -}}
+{{- end -}}
+{{- end }}
+
 {{- define "app.gatewayRef" -}}
-{{- printf "%s/%s" .Values.mesh.gateway.namespace .Values.mesh.gateway.name }}
+{{- printf "%s/%s" (include "app.gatewayNamespace" .) (include "app.gatewayName" .) }}
 {{- end }}

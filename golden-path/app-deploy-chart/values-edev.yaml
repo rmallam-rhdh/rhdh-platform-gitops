@@ -1,5 +1,6 @@
 # EDEV environment overrides (pass `-f values.yaml -f values-edev.yaml`)
 idp-service-chart:
+  environment: "edev"
   replicaCount: 1
   tls:
     certificate:

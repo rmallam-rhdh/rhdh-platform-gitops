@@ -1,5 +1,6 @@
 # PRD environment overrides (pass `-f values.yaml -f values-prd.yaml`)
 idp-service-chart:
+  environment: "prd"
   autoscaling:
     enabled: true
     minReplicas: 3

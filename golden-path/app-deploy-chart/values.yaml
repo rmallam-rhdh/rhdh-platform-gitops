@@ -13,6 +13,8 @@ idp-service-chart:
   appId: ${{ values.appId | default("APP-2048") | dump }}
   ownerGroup: ${{ values.groupName | default("group:default/developers") | dump }}
   namespace: ${{ values.targetNamespace }}
+  useIdpSharedGateway: true
+  environment: "edev"
 
   replicaCount: 1
 
@@ -91,9 +93,13 @@ idp-service-chart:
     enabled: true
     dataplane: ambient
     denyAll: true
-    gateway:
-      name: ${{ values.sharedGatewayName | default("shared-gw") | dump }}
-      namespace: ${{ values.sharedGatewayNamespace | default("gw-ingress") | dump }}
+    # When `useIdpSharedGateway: true`, target gateway namespace resolves to
+    # `idp-shared-gateway-<environment>` (`edev` / `nprd` / `prd`).
+    # If NOT using IDP's shared gateway, set `useIdpSharedGateway: false` above
+    # and supply explicit `gateway.name` and `gateway.namespace` below:
+    # gateway:
+    #   name: custom-team-gw
+    #   namespace: custom-team-gw-ns
     httpRoute:
       enabled: true
       host: ${{ values.teamIngressHost | default(values.targetNamespace + "." + values.clusterBaseDomain) | dump }}

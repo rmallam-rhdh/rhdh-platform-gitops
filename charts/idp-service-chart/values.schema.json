@@ -5,11 +5,61 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
+    "useIdpSharedGateway",
     "image",
     "service",
     "mesh",
     "resources"
   ],
+  "if": {
+    "properties": {
+      "useIdpSharedGateway": {
+        "const": true
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "environment"
+    ],
+    "properties": {
+      "environment": {
+        "type": "string",
+        "enum": [
+          "edev",
+          "nprd",
+          "prd"
+        ]
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "mesh": {
+        "required": [
+          "gateway"
+        ],
+        "properties": {
+          "gateway": {
+            "required": [
+              "name",
+              "namespace"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "namespace": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  },
   "properties": {
     "global": {
       "type": "object",
@@ -39,6 +89,18 @@
       "type": "string",
       "title": "Target Namespace Metadata",
       "description": "Informational target namespace value (actual deployment namespace comes from Helm --namespace / Argo CD destination.namespace)."
+    },
+    "useIdpSharedGateway": {
+      "type": "boolean",
+      "title": "Use IDP Shared Gateway?",
+      "description": "When true, target gateway namespace is set deterministically to `idp-shared-gateway-<environment>` (requires environment: edev|nprd|prd). When false, explicit mesh.gateway.namespace and mesh.gateway.name are required.",
+      "default": true
+    },
+    "environment": {
+      "type": "string",
+      "title": "Deployment Environment Suffix (edev | nprd | prd)",
+      "description": "Required when useIdpSharedGateway=true. Sets target shared gateway namespace to idp-shared-gateway-<environment>.",
+      "default": "edev"
     },
     "replicaCount": {
       "type": "integer",
@@ -217,8 +279,7 @@
       "title": "Ambient Service Mesh & Shared Gateway Attachment (REQUIRED)",
       "additionalProperties": false,
       "required": [
-        "enabled",
-        "gateway"
+        "enabled"
       ],
       "properties": {
         "enabled": {
@@ -244,22 +305,16 @@
         },
         "gateway": {
           "type": "object",
-          "description": "REQUIRED: Reference to the existing platform-managed shared Istio Gateway (never created by this chart).",
+          "description": "Target Istio Gateway reference (never created by this chart). Required with non-empty name & namespace ONLY when useIdpSharedGateway=false.",
           "additionalProperties": false,
-          "required": [
-            "name",
-            "namespace"
-          ],
           "properties": {
             "name": {
               "type": "string",
-              "minLength": 1,
               "default": "shared-gw"
             },
             "namespace": {
               "type": "string",
-              "minLength": 1,
-              "default": "gw-ingress"
+              "default": ""
             },
             "sectionName": {
               "type": "string"

@@ -4,6 +4,8 @@ idp-service-chart:
   appId: "APP-2099"
   ownerGroup: "group:default/team-payments"
   namespace: billing-app
+  useIdpSharedGateway: true
+  environment: "nprd"
 
   image:
     repository: registry.access.redhat.com/ubi9/openjdk-21-runtime
@@ -31,9 +33,6 @@ idp-service-chart:
     enabled: true
     dataplane: ambient
     denyAll: true
-    gateway:
-      name: shared-gw
-      namespace: gw-ingress
     httpRoute:
       enabled: true
       host: billing-app.apps.example.com

@@ -1,6 +1,6 @@
 {{- if and .Values.mesh.enabled (((.Values.tls).referenceGrant).enabled) }}
-# Grants the centrally managed shared Istio Gateway in `mesh.gateway.namespace`
-# read access strictly to this team namespace's TLS Secret.
+# Grants the target Istio Gateway (`app.gatewayNamespace`) read access strictly
+# to this team namespace's TLS Secret.
 apiVersion: gateway.networking.k8s.io/v1beta1
 kind: ReferenceGrant
 metadata:
@@ -13,7 +13,7 @@ spec:
   from:
     - group: gateway.networking.k8s.io
       kind: Gateway
-      namespace: {{ .Values.mesh.gateway.namespace }}
+      namespace: {{ include "app.gatewayNamespace" . }}
   to:
     - group: ""
       kind: Secret
