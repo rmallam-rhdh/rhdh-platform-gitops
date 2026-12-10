@@ -40,6 +40,13 @@
       "title": "Target Namespace Metadata",
       "description": "Informational target namespace value (actual deployment namespace comes from Helm --namespace / Argo CD destination.namespace)."
     },
+    "environment": {
+      "type": "string",
+      "title": "Environment Tier Override (Optional)",
+      "description": "Optional tier suffix (e.g. edev, nprd, prd) appended to mesh.gateway.namespacePrefix when mesh.gateway.namespace is empty and .Release.Namespace has no tier suffix.",
+      "pattern": "^(|[a-z0-9]([-a-z0-9]{0,20}[a-z0-9])?)$",
+      "default": ""
+    },
     "replicaCount": {
       "type": "integer",
       "title": "Static Replica Count",
@@ -244,22 +251,25 @@
         },
         "gateway": {
           "type": "object",
-          "description": "REQUIRED: Reference to the existing platform-managed shared Istio Gateway (never created by this chart).",
+          "description": "Reference to the existing Istio Gateway (never created by this chart). Leave namespace empty to auto-resolve <namespacePrefix>-<edev|nprd|prd> from .Release.Namespace; set name & namespace explicitly when using a non-shared team gateway.",
           "additionalProperties": false,
-          "required": [
-            "name",
-            "namespace"
-          ],
           "properties": {
             "name": {
               "type": "string",
               "minLength": 1,
               "default": "shared-gw"
             },
+            "namespacePrefix": {
+              "type": "string",
+              "description": "Base prefix for the platform shared gateway namespace (resolved as <namespacePrefix>-<edev|nprd|prd>).",
+              "minLength": 1,
+              "default": "idp-shared-gateway"
+            },
             "namespace": {
               "type": "string",
-              "minLength": 1,
-              "default": "gw-ingress"
+              "description": "Leave empty (\"\") to auto-resolve <namespacePrefix>-<tier>; set explicitly ONLY when using a custom non-shared gateway.",
+              "pattern": "^(|[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)$",
+              "default": ""
             },
             "sectionName": {
               "type": "string"

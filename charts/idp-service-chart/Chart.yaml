@@ -9,5 +9,5 @@ description: >
   NetworkPolicy, STRICT mTLS AuthorizationPolicy, and extraObjects escape hatch)
   — contains zero shared-gateway resources.
 type: application
-version: 1.5.0
+version: 1.6.0
 appVersion: "1.0.0"

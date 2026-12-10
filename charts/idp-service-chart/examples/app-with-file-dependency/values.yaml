@@ -31,9 +31,8 @@ idp-service-chart:
     enabled: true
     dataplane: ambient
     denyAll: true
-    gateway:
-      name: shared-gw
-      namespace: gw-ingress
+    # Shared gateway (`idp-shared-gateway-<edev|nprd|prd>/shared-gw`) is auto-resolved
+    # from the target release namespace; override mesh.gateway.name/namespace only for custom gateways.
     httpRoute:
       enabled: true
       host: billing-app.apps.example.com

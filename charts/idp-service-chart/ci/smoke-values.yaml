@@ -20,9 +20,6 @@ mesh:
   enabled: true
   dataplane: ambient
   denyAll: true
-  gateway:
-    name: shared-gw
-    namespace: gw-ingress
   httpRoute:
     enabled: true
     host: payments-app.apps.example.com
