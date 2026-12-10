@@ -2,6 +2,7 @@
 Topology label: backstage.io/kubernetes-id={{ include "app.name" . }}
 {{- if .Values.mesh.enabled }}
 
+Mode: Istio Ambient Mesh (istio.io/dataplane-mode=ambient)
 North-south: Existing Istio Gateway ({{ include "app.gatewayRef" . }}) → App-Namespace HTTPRoute → App Pod (HBONE STRICT mTLS)
   URL:            https://{{ include "app.meshHost" . }}{{ default "/" (((.Values.mesh).httpRoute).pathPrefix) }}
   Target Gateway: {{ include "app.gatewayRef" . }} (useIdpSharedGateway={{ .Values.useIdpSharedGateway }})
@@ -10,4 +11,16 @@ North-south: Existing Istio Gateway ({{ include "app.gatewayRef" . }}) → App-N
   {{- end }}
   HTTPRoute:      {{ .Release.Namespace }}/{{ include "app.name" . }} (pathPrefix: {{ default "/" (((.Values.mesh).httpRoute).pathPrefix) }})
                   → {{ include "app.name" . }}:{{ .Values.service.port }}
+{{- else }}
+
+Mode: Non-Mesh Workload (istio.io/dataplane-mode=none)
+  {{- if ((.Values.route).enabled) }}
+  Ingress:        OpenShift Route {{ .Release.Namespace }}/{{ include "app.name" . }} ({{ default "edge" (((.Values.route).tls).termination) }} TLS)
+  {{- if (.Values.route).host }}
+  URL:            https://{{ .Values.route.host }}{{ default "" (.Values.route).path }}
+  {{- end }}
+                  → Service {{ include "app.name" . }}:{{ .Values.service.port }}
+  {{- else }}
+  Service:        ClusterIP {{ include "app.name" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }} (internal only; set route.enabled=true for external OpenShift Route)
+  {{- end }}
 {{- end }}

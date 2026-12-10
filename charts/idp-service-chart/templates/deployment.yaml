@@ -17,11 +17,11 @@ spec:
         {{- include "app.labels" . | nindent 8 }}
         {{- if .Values.mesh.enabled }}
         istio.io/dataplane-mode: ambient
+        {{- else }}
+        istio.io/dataplane-mode: none
         {{- end }}
-      {{- if .Values.mesh.enabled }}
       annotations:
         sidecar.istio.io/inject: "false"
-      {{- end }}
     spec:
       serviceAccountName: {{ include "app.name" . }}
       containers:

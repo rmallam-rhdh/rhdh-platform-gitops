@@ -106,6 +106,21 @@ mesh:
       maxEjectionPercent: 50
     loadBalancer: {}
 
+# Native OpenShift Route for NON-MESH workloads ONLY (`mesh.enabled: false`).
+# - Leave `enabled: false` for all mesh workloads (mesh ingress uses HTTPRoute on the Istio Gateway;
+#   enabling both `mesh.enabled: true` and `route.enabled: true` fails fast).
+# - For external HTTP/HTTPS exposure of a non-mesh workload (`mesh.enabled: false`),
+#   set `route.enabled: true` (leave `host: ""` for OpenShift Router default hostname or pass a custom FQDN).
+route:
+  enabled: false
+  host: ""
+  path: ""
+  annotations: {}
+  tls:
+    enabled: true
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+
 resources:
   requests:
     cpu: 100m

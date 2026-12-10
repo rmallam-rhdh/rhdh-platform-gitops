@@ -125,6 +125,15 @@ idp-service-chart:
           maxConnections: 1024
           connectTimeout: 5s
 
+  # Non-Mesh OpenShift Route (ONLY permitted when `mesh.enabled: false`):
+  route:
+    enabled: false
+    host: ""
+    tls:
+      enabled: true
+      termination: edge
+      insecureEdgeTerminationPolicy: Redirect
+
   resources:
     requests:
       cpu: ${{ "100m" if values.runtimeType == "quarkus" else "50m" }}

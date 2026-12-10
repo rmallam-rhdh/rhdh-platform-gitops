@@ -1,0 +1,39 @@
+{{- $route := .Values.route | default dict -}}
+{{- if $route.enabled }}
+{{- if .Values.mesh.enabled -}}
+{{- fail "route.enabled=true is only permitted for non-mesh workloads (mesh.enabled=false). Mesh workloads must expose ingress via HTTPRoute on the Istio Gateway." -}}
+{{- end -}}
+{{- $tls := $route.tls | default dict -}}
+# Native OpenShift Route for NON-MESH workloads ONLY (`mesh.enabled: false`).
+# Fails fast if `mesh.enabled: true` so mesh workloads cannot accidentally create
+# direct OpenShift Router bypass paths around the Istio Gateway.
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: {{ include "app.name" . }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+  {{- with $route.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if $route.host }}
+  host: {{ $route.host | quote }}
+  {{- end }}
+  {{- if $route.path }}
+  path: {{ $route.path | quote }}
+  {{- end }}
+  to:
+    kind: Service
+    name: {{ include "app.name" . }}
+    weight: 100
+  port:
+    targetPort: http
+  {{- if (hasKey $tls "enabled" | ternary $tls.enabled true) }}
+  tls:
+    termination: {{ default "edge" $tls.termination }}
+    insecureEdgeTerminationPolicy: {{ default "Redirect" $tls.insecureEdgeTerminationPolicy }}
+  {{- end }}
+  wildcardPolicy: None
+{{- end }}

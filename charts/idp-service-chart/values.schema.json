@@ -5,61 +5,142 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "useIdpSharedGateway",
     "image",
     "service",
     "mesh",
     "resources"
   ],
-  "if": {
-    "properties": {
-      "useIdpSharedGateway": {
-        "const": true
-      }
-    }
-  },
-  "then": {
-    "required": [
-      "environment"
-    ],
-    "properties": {
-      "environment": {
-        "type": "string",
-        "enum": [
-          "edev",
-          "nprd",
-          "prd"
-        ]
-      }
-    }
-  },
-  "else": {
-    "properties": {
-      "mesh": {
+  "allOf": [
+    {
+      "if": {
         "required": [
-          "gateway"
+          "mesh",
+          "useIdpSharedGateway"
         ],
         "properties": {
-          "gateway": {
+          "useIdpSharedGateway": {
+            "const": true
+          },
+          "mesh": {
             "required": [
-              "name",
-              "namespace"
+              "enabled"
             ],
             "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1
-              },
-              "namespace": {
-                "type": "string",
-                "minLength": 1
+              "enabled": {
+                "const": true
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "environment"
+        ],
+        "properties": {
+          "environment": {
+            "type": "string",
+            "enum": [
+              "edev",
+              "nprd",
+              "prd"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "mesh",
+          "useIdpSharedGateway"
+        ],
+        "properties": {
+          "useIdpSharedGateway": {
+            "const": false
+          },
+          "mesh": {
+            "required": [
+              "enabled"
+            ],
+            "properties": {
+              "enabled": {
+                "const": true
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "mesh": {
+            "required": [
+              "gateway"
+            ],
+            "properties": {
+              "gateway": {
+                "required": [
+                  "name",
+                  "namespace"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "namespace": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "mesh",
+          "route"
+        ],
+        "properties": {
+          "mesh": {
+            "required": [
+              "enabled"
+            ],
+            "properties": {
+              "enabled": {
+                "const": true
+              }
+            }
+          },
+          "route": {
+            "required": [
+              "enabled"
+            ],
+            "properties": {
+              "enabled": {
+                "const": true
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "route": {
+            "properties": {
+              "enabled": {
+                "const": false
               }
             }
           }
         }
       }
     }
-  },
+  ],
   "properties": {
     "global": {
       "type": "object",
@@ -454,6 +535,62 @@
             "loadBalancer": {
               "type": "object",
               "description": "Optional Istio LoadBalancerSettings (e.g. simple: LEAST_REQUEST or consistentHash)."
+            }
+          }
+        }
+      }
+    },
+    "route": {
+      "type": "object",
+      "title": "OpenShift Route (Non-Mesh Workloads Only)",
+      "description": "Opt-in native OpenShift Route permitted ONLY when mesh.enabled=false (fails fast if enabled alongside mesh.enabled=true).",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "host": {
+          "type": "string",
+          "description": "Optional explicit Route hostname (leave empty for OpenShift Router default hostname).",
+          "default": ""
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^(|/.*)$",
+          "default": ""
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "tls": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "termination": {
+              "type": "string",
+              "enum": [
+                "edge",
+                "reencrypt",
+                "passthrough"
+              ],
+              "default": "edge"
+            },
+            "insecureEdgeTerminationPolicy": {
+              "type": "string",
+              "enum": [
+                "Redirect",
+                "Allow",
+                "None"
+              ],
+              "default": "Redirect"
             }
           }
         }
